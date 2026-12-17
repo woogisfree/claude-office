@@ -141,16 +141,8 @@ function refreshSessions() {
 window.setAutoLeave = (hours) => { autoLeaveHours = Number(hours) || 0; refreshSessions(); };
 let lastUsage = null;
 const fmtLeft = (sec) => fmtMin(Math.max(0, Math.round(sec / 60)));
-// Receive the usage the app (Swift) fetched from claude.ai. The response format is not a public spec, so field names are interpreted loosely.
+// Receive the usage the app (Swift) fetched from claude.ai. usagefresh.js reads it and decides how long a value can be shown.
 let appUsageAt = 0, appState = '';
-const toWindow = (o) => {
-  if (!o || typeof o !== 'object') return null;
-  let p = o.utilization ?? o.used_percentage ?? o.percentage ?? o.percent;
-  if (p === null || p === undefined || !Number.isFinite(Number(p))) return null;
-  let r = o.resets_at ?? o.reset_at ?? o.resetsAt;
-  if (typeof r === 'string') r = Date.parse(r) / 1000;
-  return { pct: Number(p), resetsAt: Number.isFinite(r) ? r : 0 };
-};
 window.setAppUsage = (raw) => {
   const f = toWindow(raw && raw.five_hour), w = toWindow(raw && raw.seven_day);
   if (!f && !w) { appState = 'error'; renderUsage(); post('log:unrecognized usage response keys: ' + Object.keys(raw || {}).join(',')); return; }
@@ -167,31 +159,25 @@ function emptyText() {
   if (appState === 'error') return [tr('fetchFail'), tr('fetchFailHint')];
   return [tr('noInfo'), tr('noInfoHint')];
 }
-// staleMs: milliseconds since the last success. When nonzero, the last fetched value is shown dimmed.
-function renderMeter(el, w, name, staleMs = 0) {
+function renderMeter(el, w, name, updatedAt) {
   const txt = el.querySelector('.txt'), fill = el.querySelector('.bar i');
   el.classList.remove('mid', 'low', 'none', 'click', 'stale');
-  if (!w) { const [t, hint] = emptyText(); el.classList.add('none'); if (appState === 'login') el.classList.add('click'); fill.style.width = '0%'; txt.textContent = t; el.title = hint; el.setAttribute('aria-label', `${name}: ${t}. ${hint}`); return; }
-  const expired = w.resetsAt && w.resetsAt * 1000 <= Date.now();
-  const used = expired ? 0 : Math.min(100, Math.max(0, w.pct)), left = Math.round(100 - used);
+  const v = judgeUsage(w, updatedAt);
+  if (!v) { const [t, hint] = emptyText(); el.classList.add('none'); if (appState === 'login') el.classList.add('click'); fill.style.width = '0%'; txt.textContent = t; el.title = hint; el.setAttribute('aria-label', `${name}: ${t}. ${hint}`); return; }
+  const left = v.left, stale = v.kind === 'stale';
   fill.style.width = left + '%';
   el.classList.toggle('mid', left <= 50 && left > 20); el.classList.toggle('low', left <= 20);
-  const stale = staleMs > 0 && !expired; // Once the reset time has passed, the window is certainly back to 100% even if the value is stale.
-  const reset = expired ? tr('resetDone') : stale ? tr('asOf', fmtLeft(staleMs / 1000)) : w.resetsAt ? tr('resetsIn', fmtLeft(w.resetsAt - Date.now() / 1000)) : '';
+  const resetSec = w.resetsAt - Date.now() / 1000;
+  const reset = v.kind === 'reset' ? tr('resetDone') : stale ? tr('asOf', fmtLeft(v.age / 1000)) : w.resetsAt && resetSec > 0 ? tr('resetsIn', fmtLeft(resetSec)) : '';
   el.classList.toggle('stale', stale);
   txt.innerHTML = `<b>${left}%</b> ${tr('left')}${reset ? ` <span class="reset">· ${reset}</span>` : ''}`;
-  el.title = `${tr('meterTitle', name, Math.round(used), left)}${reset ? ' (' + reset + ')' : ''}${stale ? '. ' + tr('staleNote') : ''}`;
+  el.title = `${tr('meterTitle', name, Math.round(v.used), left)}${reset ? ' (' + reset + ')' : ''}${stale ? '. ' + tr('staleNote') : ''}`;
   el.setAttribute('aria-label', el.title);
 }
-const STALE_GRACE_MS = 150000, STALE_LIMIT_MS = 6 * 3600 * 1000;
 function renderUsage() {
-  let u = lastUsage;
-  // While fetching keeps failing, show the value as stale 2 minutes 30 seconds after the last success, and give up on it after 6 hours.
-  const age = u && appState === 'error' ? Date.now() - (u.updatedAt || 0) : 0;
-  if (age > STALE_LIMIT_MS) u = null;
-  const stale = age > STALE_GRACE_MS ? age : 0;
-  renderMeter($('#u5'), u && u.ok ? u.fiveHour : null, tr('name5'), stale);
-  renderMeter($('#uw'), u && u.ok ? u.weekly : null, tr('nameW'), stale);
+  const u = lastUsage;
+  renderMeter($('#u5'), u && u.fiveHour, tr('name5'), u && u.updatedAt);
+  renderMeter($('#uw'), u && u.weekly, tr('nameW'), u && u.updatedAt);
 }
 $('#usage').addEventListener('click', () => { if (appState === 'login') post('login'); });
 // Use the app's value if it is recent; otherwise read the file written by the statusline.
@@ -199,7 +185,7 @@ async function pollUsage() {
   if (Date.now() - appUsageAt < 150000) return;
   try {
     const u = await (await fetch('/api/usage')).json();
-    if (u.ok) lastUsage = u;
+    lastUsage = newerUsage(lastUsage, u);
     renderUsage();
   } catch {}
 }

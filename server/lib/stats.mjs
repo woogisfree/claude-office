@@ -1,9 +1,12 @@
 // Token and working-time statistics read incrementally from transcripts.
 import fsp from 'node:fs/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { CHUNK } from './config.mjs';
 
 // ───────────────────────── Token stats ─────────────────────────
-// file -> {pos, day, tokens, seen:Set, workMs, lastReq, lastEnd, events:[[ts,weighted]], touched}
+// file -> {pos, day, tokens, seen:Set, workMs, lastReq, lastEnd, lastSeen, events:[[ts,weighted]], touched, carry, decoder}
+// A turn runs from lastReq (its prompt) to lastEnd (its final answer or the user's interruption). lastSeen is the latest line of the conversation,
+// which closes a turn that stopped without either of them, for example because the process was killed.
 // tokens is the plain count shown to the user. events hold weighted values, which only the token rate (caffeine rush) uses.
 const statsState = new Map();
 const statsLocks = new Map();
@@ -55,12 +58,16 @@ export async function findTodayStart(fh, size, midnight) {
   return 0;
 }
 
+// Claude Code writes this as a user message when the user stops a turn ("... by user]" or "... by user for tool use]").
+const INTERRUPTED = /^\[Request interrupted by user/;
+const isJson = (s) => { try { JSON.parse(s); return true; } catch { return false; } };
+
 async function doUpdateStats(file) {
   let st = statsState.get(file);
   const stat = await fsp.stat(file);
   const today = dayKey();
   if (!st || st.day !== today || stat.size < st.pos) {
-    st = { pos: 0, day: today, tokens: 0, seen: new Set(), workMs: 0, lastReq: 0, lastEnd: 0, events: [], touched: 0, carry: '' };
+    st = { pos: 0, day: today, tokens: 0, seen: new Set(), workMs: 0, lastReq: 0, lastEnd: 0, lastSeen: 0, events: [], touched: 0, carry: '', decoder: new StringDecoder('utf8') };
     statsState.set(file, st);
   }
   st.touched = Date.now();
@@ -72,12 +79,14 @@ async function doUpdateStats(file) {
       const len = Math.min(CHUNK, stat.size - st.pos);
       const buf = Buffer.alloc(len);
       await fh.read(buf, 0, len, st.pos);
-      let text = st.carry + buf.toString('utf8');
+      const text = st.carry + st.decoder.write(buf);
       const nl = text.lastIndexOf('\n');
-      if (nl < 0 && st.pos + len < stat.size) { st.carry = text; st.pos += len; continue; }
-      st.carry = nl < 0 ? '' : text.slice(nl + 1);
-      const complete = nl < 0 ? text : text.slice(0, nl);
       st.pos += len;
+      // The text after the last newline is usually a line that is still being written, so it is kept for the next read.
+      // It is counted now only when it is already a whole line that just lacks its newline.
+      let complete = text.slice(0, Math.max(0, nl));
+      st.carry = text.slice(nl + 1);
+      if (st.carry && st.pos >= stat.size && isJson(st.carry)) { complete += '\n' + st.carry; st.carry = ''; }
       for (const line of complete.split('\n')) {
         if (!line) continue;
         // Skip lines from before today without parsing the JSON.
@@ -89,13 +98,17 @@ async function doUpdateStats(file) {
         const msg = r.message;
         if (r.type === 'user' && msg && !r.isMeta) {
           const c = msg.content;
-          const isPrompt = typeof c === 'string' || (Array.isArray(c) && c.some((b) => b.type === 'text'));
-          if (isPrompt) {
-            if (st.lastReq && st.lastEnd >= st.lastReq) st.workMs += st.lastEnd - st.lastReq;
+          const texts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => String(b.text)) : [];
+          if (texts.some((x) => INTERRUPTED.test(x))) {
+            if (st.lastReq && st.lastEnd < st.lastReq) st.lastEnd = ts;
+          } else if (texts.length) {
+            if (st.lastReq) st.workMs += Math.max(0, (st.lastEnd >= st.lastReq ? st.lastEnd : st.lastSeen) - st.lastReq);
             st.lastReq = ts; st.lastEnd = 0;
           }
+          st.lastSeen = ts;
         } else if (r.type === 'assistant' && msg) {
           if (msg.stop_reason === 'end_turn') st.lastEnd = ts;
+          st.lastSeen = ts;
           const u = msg.usage;
           if (u && msg.id && !st.seen.has(msg.id)) {
             st.seen.add(msg.id);
@@ -108,14 +121,15 @@ async function doUpdateStats(file) {
     }
   } finally { await fh.close(); }
 }
-export function statsView(st) {
+// `working` says whether the session is in a turn now. Only then does an unfinished turn count up to the present.
+export function statsView(st, working = true) {
   if (!st) return { tokensToday: 0, workedMs: 0, weightedPerMin: 0 };
   const now = Date.now();
   const recent = st.events.filter(([ts]) => now - ts <= 5 * 60_000);
   st.events = st.events.filter(([ts]) => now - ts <= 10 * 60_000);
   const sum = recent.reduce((a, [, t]) => a + t, 0);
   let worked = st.workMs;
-  if (st.lastReq) worked += (st.lastEnd >= st.lastReq ? st.lastEnd : now) - st.lastReq;
+  if (st.lastReq) worked += (st.lastEnd >= st.lastReq ? st.lastEnd : working ? now : st.lastSeen) - st.lastReq;
   return { tokensToday: Math.round(st.tokens), workedMs: Math.max(0, worked), weightedPerMin: Math.round(sum / 5) };
 }
 setInterval(() => {

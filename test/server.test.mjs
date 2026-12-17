@@ -14,6 +14,7 @@ const m = await import('../server/server.mjs');
 test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
 const line = (o) => JSON.stringify(o);
+const ago = (f, sec) => { const t = Date.now() / 1000 - sec; fs.utimesSync(f, t, t); };
 const writeTranscript = (name, rows) => { const f = path.join(TMP, name); fs.writeFileSync(f, rows.map(line).join('\n') + '\n'); return f; };
 
 test('parseLines: ignores truncated lines and reads the rest', () => {
@@ -123,11 +124,12 @@ test('buildSubagents: adds every subagent transcript of today, finished ones inc
   const sub = path.join(TMP, 'parent', 'subagents');
   fs.mkdirSync(sub, { recursive: true });
   const write = (name, rows) => fs.writeFileSync(path.join(sub, name), rows.map(line).join('\n') + '\n');
-  // a1 is still running, a2 has finished (no longer listed, but its tokens still count), a3 only has yesterday's lines.
+  // a1 is still running, a2 finished a minute ago (no longer listed, but its tokens still count), a3 only has yesterday's lines.
   write('a1.jsonl', [row('x1', now, 10)]);
   fs.writeFileSync(path.join(sub, 'a1.meta.json'), line({ description: 'running agent' }));
   write('a2.jsonl', [row('x2', now, 20)]);
   fs.writeFileSync(path.join(sub, 'a2.meta.json'), line({ description: 'done agent', finished: true }));
+  ago(path.join(sub, 'a2.meta.json'), 60);
   write('a3.jsonl', [row('x3', yesterday, 30)]);
   const r = await m.buildSubagents({ sessionId: 'parent', pid: 1, cwd: '/x' }, transcript);
   assert.equal(r.tokensToday, 30); // 10 + 20 output tokens
@@ -253,4 +255,74 @@ test('listProcessArgs: runs ps once within the cache time and again after it', a
   clock += 1500;
   assert.notEqual(await m.listProcessArgs(run, now), first);
   assert.equal(calls, 2);
+});
+
+// Times are minutes before now. Everything is skipped shortly after midnight, when "minutes ago" was yesterday and is not counted.
+const nearMidnight = new Date().getHours() === 0 && new Date().getMinutes() < 30;
+const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const prompt = (min, content) => ({ type: 'user', timestamp: at(min), message: { role: 'user', content } });
+const answer = (min, id, stop_reason, usage = { output_tokens: 1 }) => ({ type: 'assistant', timestamp: at(min), message: { id, role: 'assistant', stop_reason, usage, content: [] } });
+const minutes = (view) => Math.round(view.workedMs / 60_000);
+
+test('statsView: an interrupted turn stops counting when the user interrupts it', { skip: nearMidnight }, async () => {
+  for (const [i, content] of ['[Request interrupted by user]', [{ type: 'text', text: '[Request interrupted by user for tool use]' }]].entries()) {
+    const f = writeTranscript(`interrupt${i}.jsonl`, [prompt(12, 'go'), answer(11, 'i1', 'tool_use'), prompt(10, content)]);
+    assert.equal(minutes(m.statsView(await m.updateStats(f))), 2);
+    // The interrupted work is kept when the next turn starts.
+    fs.appendFileSync(f, [prompt(5, 'again'), answer(4, 'i2', 'end_turn')].map(line).join('\n') + '\n');
+    assert.equal(minutes(m.statsView(await m.updateStats(f))), 3);
+  }
+});
+
+test('statsView: an unfinished turn counts up to now only while the session works', { skip: nearMidnight }, async () => {
+  const f = writeTranscript('unfinished.jsonl', [prompt(12, 'go'), answer(9, 'u1', 'tool_use')]);
+  const st = await m.updateStats(f);
+  assert.equal(minutes(m.statsView(st, true)), 12);
+  assert.equal(minutes(m.statsView(st, false)), 3);
+});
+
+test('updateStats: a line that is read while it is being written is counted once it is complete', async () => {
+  const now = new Date().toISOString();
+  const row = (id) => line({ type: 'assistant', timestamp: now, message: { id, role: 'assistant', usage: { output_tokens: 10 }, content: [{ type: 'text', text: '안녕하세요' }] } });
+  const f = writeTranscript('partial.jsonl', [JSON.parse(row('p1'))]);
+  const total = async () => m.statsView(await m.updateStats(f)).tokensToday;
+  assert.equal(await total(), 10);
+  const bytes = Buffer.from(row('p2') + '\n'), cutAt = bytes.indexOf(Buffer.from('안')) + 1; // in the middle of a Korean character
+  fs.appendFileSync(f, bytes.subarray(0, 20)); assert.equal(await total(), 10);
+  fs.appendFileSync(f, bytes.subarray(20, cutAt)); assert.equal(await total(), 10);
+  fs.appendFileSync(f, bytes.subarray(cutAt)); assert.equal(await total(), 20);
+  // A whole line without its newline counts at once, and only once when the newline follows.
+  fs.appendFileSync(f, row('p3')); assert.equal(await total(), 30);
+  fs.appendFileSync(f, '\n' + row('p4') + '\n'); assert.equal(await total(), 40);
+});
+
+test('summarize: reads further back when the last line is larger than the tail', async () => {
+  const f = writeTranscript('huge-line.jsonl', [
+    { type: 'user', message: { role: 'user', content: 'read the big file' } },
+    { type: 'assistant', message: { role: 'assistant', model: 'claude-x', usage: { input_tokens: 5000 }, content: [] } },
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'x'.repeat(600 * 1024) }] } },
+    { type: 'system', note: 'a small line after it' },
+  ]);
+  const s = await m.summarize(f, 'huge-line');
+  assert.equal(s.ctxTokens, 5000);
+  assert.equal(s.lastPrompt, 'read the big file');
+  assert.equal(s.activity, '@result');
+});
+
+test('buildSubagents: a silent subagent keeps working until it is finished, and a finished one is listed for a moment', async () => {
+  const transcript = path.join(TMP, 'quiet.jsonl');
+  const sub = path.join(TMP, 'quiet', 'subagents');
+  fs.mkdirSync(sub, { recursive: true });
+  const mk = (id, stop, silentSec, meta = {}) => {
+    const f = path.join(sub, id + '.jsonl');
+    fs.writeFileSync(f, line({ type: 'assistant', timestamp: new Date().toISOString(), message: { id, role: 'assistant', stop_reason: stop, usage: { output_tokens: 1 }, content: [] } }) + '\n');
+    ago(f, silentSec);
+    fs.writeFileSync(path.join(sub, id + '.meta.json'), line({ description: id, ...meta }));
+  };
+  mk('long-command', 'tool_use', 300);
+  mk('answered', 'end_turn', 5);
+  mk('just-finished', 'tool_use', 5, { finished: true });
+  mk('killed', 'tool_use', 12 * 60);
+  const { items } = await m.buildSubagents({ sessionId: 'quiet', pid: 1, cwd: '/x' }, transcript);
+  assert.deepEqual(Object.fromEntries(items.map((i) => [i.name, i.status])), { 'long-command': 'busy', answered: 'idle', 'just-finished': 'idle' });
 });

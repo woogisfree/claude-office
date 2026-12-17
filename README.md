@@ -139,6 +139,8 @@ Limits of this source:
 
 The second source is an **unofficial endpoint that is not in any official documentation**. It may change or stop working without notice, and you use it at your own risk. The login cookie is stored only in the app's WebKit storage and is never sent anywhere else. **Log out** in the menu deletes it. If a fetch fails, the last value stays visible, dimmed, with how long ago it was read.
 
+Whichever source was read last is shown. A value older than 6 hours, or one read before the limit was reset, says nothing about the current usage, so the window shows no value and the menu bar leaves the percentage out.
+
 ## How it works
 
 | Layer | Technology |

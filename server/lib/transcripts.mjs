@@ -1,7 +1,7 @@
 // Finding a session's transcript and summarizing its tail: title, last prompt, current activity, context size, and tool failures.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { PROJECTS_DIR } from './config.mjs';
+import { PROJECTS_DIR, TAIL_BYTES, TAIL_MAX_BYTES } from './config.mjs';
 import { readTail, parseLines, exists, cut, stripTags } from './util.mjs';
 
 // ───────────────────────── Finding transcripts ─────────────────────────
@@ -55,20 +55,28 @@ export async function summarize(file, sessionId) {
 }
 
 async function summarizeFile(file, sessionId) {
-  const { text } = await readTail(file);
-  const rows = parseLines(text);
+  // One line can be larger than the tail (a big tool result or an image), which would hide the last answer and leave the card empty.
+  // Read further back until an answer with its token usage is found.
+  let rows;
+  for (let bytes = TAIL_BYTES; ; bytes *= 4) {
+    const { text, size } = await readTail(file, bytes);
+    rows = parseLines(text);
+    if (bytes >= size || bytes >= TAIL_MAX_BYTES || rows.some((r) => r.type === 'assistant' && r.message?.usage)) break;
+  }
   let title = titleMemo.get(sessionId) || '';
   let lastPrompt = '';
   let activity = '';
   let ctxTokens = 0;
   let model = '';
   let failStreak = 0;
+  let turnEnded = false; // the last message is a final answer
 
   for (const r of rows) {
     if (r.type === 'ai-title' && (r.aiTitle || r.title)) title = r.aiTitle || r.title;
     const msg = r.message;
     if (!msg) continue;
     if (r.type === 'user' && msg.role === 'user') {
+      turnEnded = false;
       const c = msg.content;
       if (typeof c === 'string') {
         lastPrompt = cut(stripTags(c), 140); failStreak = 0; activity = '';
@@ -85,6 +93,7 @@ async function summarizeFile(file, sessionId) {
         }
       }
     } else if (r.type === 'assistant' && msg.role === 'assistant') {
+      turnEnded = msg.stop_reason === 'end_turn';
       if (msg.model && msg.model !== '<synthetic>') model = msg.model;
       const u = msg.usage;
       if (u) ctxTokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
@@ -96,5 +105,5 @@ async function summarizeFile(file, sessionId) {
     }
   }
   if (title) titleMemo.set(sessionId, title);
-  return { title, lastPrompt, activity, ctxTokens, model, failStreak };
+  return { title, lastPrompt, activity, ctxTokens, model, failStreak, turnEnded };
 }
