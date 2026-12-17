@@ -134,7 +134,11 @@ function drawNight(lights) {
   n.fillRect(0, 0, L.W, L.H);
   n.globalCompositeOperation = 'destination-out';
   // Clear the darkness over the window so the night sky outside stays vivid.
-  if (L.win) { n.fillStyle = 'rgba(0,0,0,.92)'; n.fillRect(L.win.x - 2, L.win.y - 2, L.win.w + 4, L.win.h + 5); }
+  // Follow the outline of drawWindows: only the sill is wider than the frame. Anything wider leaves bright strips of wall beside it.
+  if (L.win) {
+    const { x, y, w, h } = L.win;
+    n.fillStyle = 'rgba(0,0,0,.92)'; n.fillRect(x, y - 2, w, h + 2); n.fillRect(x - 2, y + h, w + 4, 3);
+  }
   for (const p of lights) for (const [r, a] of [[30, 0.2], [22, 0.25], [14, 0.3]]) disc(n, p.x, p.y, r, `rgba(0,0,0,${a})`);
   ctx.drawImage(nightCanvas, 0, 0);
 }
