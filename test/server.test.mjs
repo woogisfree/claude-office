@@ -269,3 +269,27 @@ test('updateStats: a line that is read while it is being written is counted once
   fs.appendFileSync(f, row('p3')); assert.equal(await total(), 30);
   fs.appendFileSync(f, '\n' + row('p4') + '\n'); assert.equal(await total(), 40);
 });
+
+// Times are minutes before now. Everything is skipped shortly after midnight, when "minutes ago" was yesterday and is not counted.
+const nearMidnight = new Date().getHours() === 0 && new Date().getMinutes() < 30;
+const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
+const prompt = (min, content) => ({ type: 'user', timestamp: at(min), message: { role: 'user', content } });
+const answer = (min, id, stop_reason, usage = { output_tokens: 1 }) => ({ type: 'assistant', timestamp: at(min), message: { id, role: 'assistant', stop_reason, usage, content: [] } });
+const minutes = (view) => Math.round(view.workedMs / 60_000);
+
+test('statsView: an interrupted turn stops counting when the user interrupts it', { skip: nearMidnight }, async () => {
+  for (const [i, content] of ['[Request interrupted by user]', [{ type: 'text', text: '[Request interrupted by user for tool use]' }]].entries()) {
+    const f = writeTranscript(`interrupt${i}.jsonl`, [prompt(12, 'go'), answer(11, 'i1', 'tool_use'), prompt(10, content)]);
+    assert.equal(minutes(m.statsView(await m.updateStats(f))), 2);
+    // The interrupted work is kept when the next turn starts.
+    fs.appendFileSync(f, [prompt(5, 'again'), answer(4, 'i2', 'end_turn')].map(line).join('\n') + '\n');
+    assert.equal(minutes(m.statsView(await m.updateStats(f))), 3);
+  }
+});
+
+test('statsView: an unfinished turn counts up to now only while the session works', { skip: nearMidnight }, async () => {
+  const f = writeTranscript('unfinished.jsonl', [prompt(12, 'go'), answer(9, 'u1', 'tool_use')]);
+  const st = await m.updateStats(f);
+  assert.equal(minutes(m.statsView(st, true)), 12);
+  assert.equal(minutes(m.statsView(st, false)), 3);
+});

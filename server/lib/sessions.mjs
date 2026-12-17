@@ -147,12 +147,12 @@ async function gatherSessions() {
   const parents = new Map();
   await Promise.all(files.map(async (s) => {
     const tr = await findTranscript(s.sessionId, s.cwd);
+    const waiting = s.status === 'waiting' || !!s.waitingFor;
     let sum = {}, stats = null;
     if (tr) {
       sum = await summarize(tr, s.sessionId).catch(() => ({}));
-      stats = statsView(await updateStats(tr).catch(() => null));
+      stats = statsView(await updateStats(tr).catch(() => null), waiting || s.status === 'busy');
     }
-    const waiting = s.status === 'waiting' || !!s.waitingFor;
     const item = {
       kind: 'session', sessionId: s.sessionId, pid: s.pid, cwd: s.cwd, startedAt: s.startedAt,
       entrypoint: s.entrypoint || '', hostSessionId: DESKTOP_ID.test(s.hostSessionId || '') ? s.hostSessionId : '',
