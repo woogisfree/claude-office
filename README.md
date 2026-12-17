@@ -15,9 +15,13 @@ A macOS menu bar app. Every running session gets a desk, and what the session is
 [Highlights](#highlights) •
 [Quick start](#quick-start) •
 [What you see](#what-you-see) •
+[Menu bar settings](#menu-bar-settings) •
+[Auto clock-out](#auto-clock-out) •
+[Token counts](#token-counts) •
 [Usage limits](#usage-limits) •
 [How it works](#how-it-works) •
-[Development](#development)
+[Development](#development) •
+[Versioning](#versioning)
 
 <img src="docs/demo.webp" alt="Claude Office in action: employees type, wait for approval, rest in recliners, and throw papers during a caffeine rush" width="800">
 
@@ -72,15 +76,37 @@ Employees only walk along the aisles and side paths, never through desks.
   <img src="docs/theme-xmas.png" alt="Christmas theme" width="250">
 </p>
 
+The window also has a panel with a card for each session, and the remaining 5-hour and weekly limits at the top:
+
+<p align="center">
+  <img src="docs/window.png" alt="The whole window: usage limits at the top, the office on the left, and session cards grouped by status on the right" width="800">
+</p>
+
+The last line of a card shows how long the session worked today, the tokens it used today, and how full its context is.
+
 More features:
 
 - Hover anywhere over an employee or their desk area (monitor, recliner, name tag) to highlight that session.
 - Click a session card to jump to it. Terminal sessions (tmux, cmux, Ghostty, iTerm) open the matching window and tab. Claude desktop app sessions open through the app's `claude://code/continue?session=local_…` link, which is an internal route that is not in the official docs and may change with an app update.
-- Session panel with filters and token usage.
+- Filter the cards by status or project.
 - Themes: office, mine, Christmas.
-- Notifications when a working session finishes or waits for approval.
+- Notifications when a session waits for approval or finishes its work. Click one to jump to the session.
 - Desk spacing adapts to the window size.
 - The interface follows your system language (Korean or English).
+
+## Menu bar settings
+
+| Menu | What it does |
+|---|---|
+| Theme | Office, mine, or Christmas. |
+| Office Size | Small, medium, or large. If the desks do not fit the window, they are drawn smaller. |
+| Weather Location | The city for the weather, the daylight, and the wall clock. |
+| Auto Clock-Out | Sends idle sessions home (see [below](#auto-clock-out)). |
+| Notifications → Show Notifications | Turns all notifications on or off. |
+| Notifications → Quiet Hours | No notifications from 22:00 to 08:00, or from 00:00 to 08:00. Off by default. |
+| Open at Login | Starts the app when you log in to the Mac. |
+
+"Work finished" is only sent when the session worked for at least 30 seconds (2 minutes for a subagent or teammate), so short answers do not interrupt you. Time spent waiting for your approval is not counted.
 
 ## Auto clock-out
 
@@ -156,6 +182,7 @@ The only external network traffic is Open-Meteo (weather and sunrise times for t
 ```
 app/      Swift app shell, Info.plist, icon
 server/   Node server (server.mjs) and UI (public/)
+test/     Tests
 build.sh  App bundle build script
 docs/     README screenshots
 ```
@@ -170,7 +197,7 @@ PORT=0 node server/server.mjs
 
 Open the address it prints, including the `?token=` part. Every request needs this token, because other accounts on the same Mac can reach a local port too. The token is new on each start, and the app passes its own.
 
-Run the tests (Node's built-in runner, no installation needed). They cover token aggregation, transcript parsing, and the layout calculation:
+Run the tests (Node's built-in runner, no installation needed). They cover the server (session status, token counts, transcripts, and access control) and the parts of the UI that can run without a browser (layout, walking routes, drawing pace, auto clock-out, and usage limits):
 
 ```bash
 npm test
