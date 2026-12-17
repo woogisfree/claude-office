@@ -40,8 +40,6 @@ final class OutputBox {
     func append(_ d: Data) { lock.lock(); data.append(d); lock.unlock() }
     func text() -> String { lock.lock(); defer { lock.unlock() }; return String(data: data, encoding: .utf8) ?? "" }
 }
-struct Window5: Decodable { let pct: Double; let resetsAt: Double }
-struct Usage: Decodable { let ok: Bool; let fiveHour: Window5?; let weekly: Window5? }
 
 // A transparent view placed over the web view just for dragging. WKWebView's inner views receive mouse events first, so a subclass cannot catch them.
 final class DragStrip: NSView {
@@ -159,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let fetcher = UsageFetcher()
     var usageState = "login"            // ok, login, error
     var lastUsageJSON: String?
-    var appFive: Double?
+    var lastUsageAt: Double = 0         // when lastUsageJSON was read, in milliseconds since 1970
     var loginWin: NSWindow?
     var loginTimer: Timer?
     var usageTimer: Timer?
@@ -314,8 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     guard let data = json.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data),
                           let clean = try? JSONSerialization.data(withJSONObject: obj), let text = String(data: clean, encoding: .utf8) else { self.noteUsageFailure(); self.usageState = "error"; self.pushUsage(); return }
                     self.usageFailures = 0; self.usageNextTry = .distantPast; self.lastUsageError = ""
-                    if let d = obj as? [String: Any], let f = d["five_hour"] as? [String: Any], let u = f["utilization"] as? Double { self.appFive = u }
-                    self.lastUsageJSON = text
+                    self.lastUsageJSON = text; self.lastUsageAt = Date().timeIntervalSince1970 * 1000
                     if self.usageState != "ok" { self.usageState = "ok"; self.buildMenu() }
                     self.pushUsage(); self.refreshTitle()
                     if fromLogin { self.loginWin?.close() }
@@ -329,7 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     if !fromLogin || m != self.lastUsageError { writeLog("usage fetch failed (#\(self.usageFailures), next try in \(Int(self.usageNextTry.timeIntervalSinceNow.rounded()))s): \(m) -> \(next)") }
                     self.lastUsageError = m
                     if self.usageState != next { self.usageState = next; self.buildMenu() }
-                    if needLogin { self.appFive = nil; self.lastUsageJSON = nil }
+                    if needLogin { self.lastUsageJSON = nil }
                     // The usage request got past the organization list, so the login itself worked: close the login window instead of retrying forever.
                     if fromLogin, e.loginAccepted { self.loginWin?.close() }
                     self.pushUsage(); self.refreshTitle()
@@ -366,7 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     guard let self else { return }
                     writeLog("logged out of claude.ai (\(mine.count) site data records removed)")
                     self.usageGen += 1 // also drop fetches that started while the data was being removed
-                    self.usageState = "login"; self.appFive = nil; self.lastUsageJSON = nil
+                    self.usageState = "login"; self.lastUsageJSON = nil
                     self.usageFailures = 0; self.usageNextTry = .distantPast; self.lastUsageError = ""
                     self.buildMenu(); self.pushUsage(); self.refreshTitle()
                 }
@@ -476,31 +473,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             DispatchQueue.main.async { self.handle(list, raw: raw) }
         }.resume()
         URLSession.shared.dataTask(with: base.appendingPathComponent("api/usage")) { [weak self] data, _, _ in
-            guard let self, let data, let u = try? JSONDecoder().decode(Usage.self, from: data) else { return }
-            DispatchQueue.main.async { self.usage = u; self.refreshTitle() }
+            guard let self, let data, let text = String(data: data, encoding: .utf8) else { return }
+            DispatchQueue.main.async { self.fileUsageJSON = text; self.refreshTitle() }
         }.resume()
     }
-    var usage: Usage?
+    var fileUsageJSON = ""              // the last answer of /api/usage (the status line file)
     var count = 0
     var lastAllCount = -1
     func refreshTitle() {
         if serverDown { statusItem.button?.title = "⚠️"; return }
         var t = statusItem.button?.image == nil ? "🏢 \(count)" : " \(count)"
-        if let f = appFive { t += " · \(max(0, 100 - Int(f.rounded())))% \(L("남음", "left"))" }
-        else if let u = usage, u.ok, let f = u.fiveHour { t += " · \(max(0, 100 - Int(f.pct.rounded())))% \(L("남음", "left"))" }
+        if let left = fiveHourLeft() { t += " · \(left)% \(L("남음", "left"))" }
         statusItem.button?.title = t
     }
-    // Auto clock-out is decided by autoleave.js, the same file the office view uses. Running it here in JavaScriptCore keeps
-    // the menu bar count equal to the employees in the office, without a second copy of the rule that could drift apart.
-    lazy var leaveJS: JSContext? = {
+    // Rules shared with the office view. Running the same files here in JavaScriptCore keeps the menu bar equal to the window,
+    // without a second copy of a rule that could drift apart.
+    func loadRules(_ file: String, adding extra: String = "") -> JSContext? {
         guard let res = Bundle.main.resourcePath,
-              let src = try? String(contentsOfFile: (res as NSString).appendingPathComponent("server/public/autoleave.js"), encoding: .utf8),
-              let ctx = JSContext() else { writeLog("autoleave.js not loaded; the menu bar counts every session"); return nil }
+              let src = try? String(contentsOfFile: (res as NSString).appendingPathComponent("server/public/" + file), encoding: .utf8),
+              let ctx = JSContext() else { writeLog("\(file) not loaded"); return nil }
         ctx.evaluateScript(src)
-        ctx.evaluateScript("function presentParents(json, hours) { return splitGone(JSON.parse(json), hours).present.filter(function (s) { return !s.parentId; }).length; }")
-        if let e = ctx.exception { writeLog("autoleave.js failed: \(e)"); return nil }
+        ctx.evaluateScript(extra)
+        if let e = ctx.exception { writeLog("\(file) failed: \(e)"); return nil }
         return ctx
-    }()
+    }
+    // Auto clock-out (autoleave.js). Without it the menu bar counts every session.
+    lazy var leaveJS: JSContext? = loadRules("autoleave.js", adding: "function presentParents(json, hours) { return splitGone(JSON.parse(json), hours).present.filter(function (s) { return !s.parentId; }).length; }")
+    // How long a usage value can be shown (usagefresh.js). Without it the menu bar shows no usage.
+    lazy var usageJS: JSContext? = loadRules("usagefresh.js")
+    // Percentage left of the 5-hour limit, or nil when it is unknown or too old to say anything.
+    func fiveHourLeft() -> Int? {
+        guard let ctx = usageJS, let f = ctx.objectForKeyedSubscript("menuFiveHourLeft") else { return nil }
+        let v = f.call(withArguments: [lastUsageJSON ?? "", lastUsageAt, fileUsageJSON])
+        if let e = ctx.exception { ctx.exception = nil; writeLog("usage for the menu bar failed: \(e)"); return nil }
+        guard let v, v.isNumber, v.toInt32() >= 0 else { return nil }
+        return Int(v.toInt32())
+    }
     // Sessions still in the office (not clocked out). Falls back to every top-level session when the script cannot run.
     func officeCount(_ list: [Session], raw: String) -> Int {
         let all = list.filter { $0.parentId == nil }.count
