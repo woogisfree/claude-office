@@ -168,6 +168,8 @@ Run the server on its own to work on the UI in a browser:
 PORT=0 node server/server.mjs
 ```
 
+Open the address it prints, including the `?token=` part. Every request needs this token, because other accounts on the same Mac can reach a local port too. The token is new on each start, and the app passes its own.
+
 Run the tests (Node's built-in runner, no installation needed). They cover token aggregation, transcript parsing, and the layout calculation:
 
 ```bash

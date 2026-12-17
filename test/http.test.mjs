@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const serverFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '../server/server.mjs');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-office-http-'));
-const env = { ...process.env, CLAUDE_OFFICE_CLAUDE_DIR: TMP, CLAUDE_OFFICE_SUN: '06:00,19:00', PORT: '0' };
+const env = { ...process.env, CLAUDE_OFFICE_CLAUDE_DIR: TMP, CLAUDE_OFFICE_SUN: '06:00,19:00', PORT: '0', CLAUDE_OFFICE_TOKEN: 'test-token' };
 delete env.CLAUDE_OFFICE_EXIT_WITH_PARENT;
 
 const child = spawn(process.execPath, [serverFile], { env, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -25,7 +25,7 @@ test.after(() => { child.kill(); fs.rmSync(TMP, { recursive: true, force: true }
 // node:http allows overriding the Host header, which fetch does not.
 function request(method, urlPath, { headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { host: `localhost:${port}`, ...headers } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { host: `localhost:${port}`, authorization: 'Bearer test-token', ...headers } }, (res) => {
       let data = ''; res.setEncoding('utf8');
       res.on('data', (c) => { data += c; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
@@ -87,6 +87,32 @@ test('/api/sun: reports the manual times and accepts new ones', async () => {
   const b = JSON.parse((await post('/api/sun', { manual: { sunrise: 5.5, sunset: 20 } })).body);
   assert.equal(b.sunrise, 5.5);
   assert.equal(b.sunset, 20);
+});
+
+test('token: requests without the right token are refused, and the address with the token sets a cookie', async () => {
+  const bare = (p, headers = {}) => request('GET', p, { headers: { authorization: '', ...headers } });
+  for (const p of ['/', '/panel.js', '/api/sessions', '/api/usage', '/?token=wrong', '/api/sessions?token=test-token']) assert.equal((await bare(p)).status, 401, p);
+  assert.equal((await bare('/api/sessions', { authorization: 'Bearer wrong' })).status, 401);
+  assert.equal((await post('/api/focus', { sessionId: 'x' }, { origin, authorization: '' })).status, 401);
+  const r = await bare('/?token=test-token');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, '/');
+  const cookie = r.headers['set-cookie'][0];
+  assert.match(cookie, /HttpOnly; SameSite=Strict/);
+  const pair = cookie.split(';')[0];
+  assert.equal((await bare('/api/sessions', { cookie: `other=1; ${pair}` })).status, 200);
+  assert.equal((await bare('/api/sessions', { cookie: pair.replace('test-token', 'wrong') })).status, 401);
+});
+
+test('token: the server makes its own and prints it when it was not given one', async () => {
+  const own = { ...env }; delete own.CLAUDE_OFFICE_TOKEN;
+  const p = spawn(process.execPath, [serverFile], { env: own, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    const out = await new Promise((ok) => p.stdout.once('data', (d) => ok(String(d))));
+    const [, url, token] = out.match(/(http:\/\/localhost:\d+)\/\?token=([0-9a-f]{64})/);
+    assert.equal((await fetch(url + '/api/sessions')).status, 401);
+    assert.equal((await fetch(url + '/api/sessions', { headers: { authorization: `Bearer ${token}` } })).status, 200);
+  } finally { p.kill(); }
 });
 
 test('a path that is not a valid URL gets 400 and does not stop the server', async () => {

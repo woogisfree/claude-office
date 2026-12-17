@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { collectSessions } from './lib/sessions.mjs';
 import { readUsage } from './lib/usage.mjs';
@@ -21,6 +22,22 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
 };
 
+// Other accounts on this Mac can reach 127.0.0.1 too, although they cannot read ~/.claude, so every request must carry a token.
+// The app makes one and passes it in the environment. Without the app, the server makes its own and prints it with the address.
+const givenToken = process.env.CLAUDE_OFFICE_TOKEN || '';
+delete process.env.CLAUDE_OFFICE_TOKEN; // programs started from here (ps, open, osascript) must not inherit it
+const TOKEN = givenToken || crypto.randomBytes(32).toString('hex');
+const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const isToken = (s) => !!s && crypto.timingSafeEqual(digest(s), digest(TOKEN));
+// Cookies are shared by every port of a host, so the port is part of the name and two servers do not overwrite each other's.
+const cookieName = (port) => `claude_office_${port}`;
+function hasToken(req, port) {
+  const bearer = (req.headers.authorization || '').match(/^Bearer (\S+)$/);
+  if (bearer) return isToken(bearer[1]);
+  const cookie = (req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(cookieName(port) + '='));
+  return !!cookie && isToken(cookie.slice(cookieName(port).length + 1));
+}
+
 const server = http.createServer(async (req, res) => {
   const port = server.address().port;
   const host = req.headers.host;
@@ -37,6 +54,11 @@ const server = http.createServer(async (req, res) => {
   // Some request paths, such as "//", are not valid URLs. An uncaught error here would stop the server.
   let url;
   try { url = new URL(req.url, `http://${host}`); } catch { return send(400, 'bad request'); }
+  // Opening the address with the token stores it in a cookie and drops it from the address.
+  if (req.method === 'GET' && url.pathname === '/' && isToken(url.searchParams.get('token'))) {
+    return send(302, '', { location: '/', 'set-cookie': `${cookieName(port)}=${TOKEN}; Path=/; HttpOnly; SameSite=Strict` });
+  }
+  if (!hasToken(req, port)) return send(401, 'Open Claude Office from the app, or with the address that the server printed at startup.');
   const readBody = () => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e5) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { ok({}); } }); });
   try {
     if (req.method === 'GET' && url.pathname === '/api/sessions') {
@@ -86,7 +108,8 @@ const isMain = process.argv[1] && fs.realpathSync(path.resolve(process.argv[1]))
 if (isMain) {
   const PORT = process.env.PORT === undefined ? 4317 : Number(process.env.PORT);
   server.listen(PORT, '127.0.0.1', () => {
-    console.log(`Claude Office: http://localhost:${server.address().port}`);
+    // The app already knows its token and writes this line to a log file, so the token is printed only without the app.
+    console.log(`Claude Office: http://localhost:${server.address().port}${givenToken ? '' : `/?token=${TOKEN}`}`);
   });
   // The app sets this so a crashed or force-quit app does not leave the server running.
   if (process.env.CLAUDE_OFFICE_EXIT_WITH_PARENT === '1') {
