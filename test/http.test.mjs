@@ -93,3 +93,11 @@ test('a path that is not a valid URL gets 400 and does not stop the server', asy
   for (const p of ['//', '///', 'http://[']) assert.equal((await request('GET', p, { headers: { authorization: '' } })).status, 400, p);
   assert.equal((await request('GET', '/api/usage')).status, 200);
 });
+
+test('every answer forbids framing and loading anything from elsewhere', async () => {
+  for (const p of ['/', '/api/usage', '/nope']) {
+    const { headers } = await request('GET', p);
+    assert.equal(headers['x-frame-options'], 'DENY', p);
+    assert.match(headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'none'/, p);
+  }
+});

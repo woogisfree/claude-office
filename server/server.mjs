@@ -15,12 +15,18 @@ const PUBLIC = path.join(HERE, 'public');
 
 // ───────────────────────── HTTP ─────────────────────────
 const MIME = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8' };
+// The page may load only its own files, and no other site may put it in a frame (clickjacking).
+const SECURITY_HEADERS = {
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+};
+
 const server = http.createServer(async (req, res) => {
   const port = server.address().port;
   const host = req.headers.host;
   const send = (code, body, headers = {}) => {
     const isStr = typeof body === 'string' || Buffer.isBuffer(body);
-    res.writeHead(code, { 'content-type': isStr ? 'text/plain; charset=utf-8' : 'application/json', 'cache-control': 'no-cache', ...headers });
+    res.writeHead(code, { 'content-type': isStr ? 'text/plain; charset=utf-8' : 'application/json', 'cache-control': 'no-cache', ...SECURITY_HEADERS, ...headers });
     res.end(isStr ? body : JSON.stringify(body));
   };
   if (host !== `localhost:${port}` && host !== `127.0.0.1:${port}`) return send(403, 'forbidden');
