@@ -19,7 +19,7 @@ A macOS menu bar app. Every running session gets a desk, and what the session is
 [How it works](#how-it-works) •
 [Development](#development)
 
-<img src="docs/demo.gif" alt="Claude Office in action: employees type, wait for approval, rest in recliners, and throw papers during a caffeine rush" width="720">
+<img src="docs/demo.webp" alt="Claude Office in action: employees type, wait for approval, rest in recliners, and throw papers during a caffeine rush" width="800">
 
 <sub>Screenshots use fake demo sessions, not real ones.</sub>
 
