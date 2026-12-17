@@ -19,7 +19,7 @@ jobs:
       - run: npm test
 
   swift:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Type-check the app shell
