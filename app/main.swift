@@ -171,6 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var nodeInfo: (String, String)?     // node path and PATH, found once and reused for restarts
     var serverDown = false
     var quitting = false
+    // Every request to the server carries this token, so other accounts on this Mac cannot read the sessions through the local port.
+    let serverToken: String = { var g = SystemRandomNumberGenerator(); return (0..<4).map { _ in String(format: "%016llx", g.next() as UInt64) }.joined() }()
     var serverGen = 0                   // identifies the current server process, so output and exits of old ones are ignored
     var serverStartedAt = Date()
     var restartDelay = 1.0
@@ -423,7 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let gen = serverGen
         let script = (res as NSString).appendingPathComponent("server/server.mjs")
         let p = Process(); p.executableURL = URL(fileURLWithPath: node); p.arguments = [script]
-        var env = ProcessInfo.processInfo.environment; env["PORT"] = "0"; env["PATH"] = path; env["CLAUDE_OFFICE_THEME"] = theme; env["CLAUDE_OFFICE_EXIT_WITH_PARENT"] = "1"; p.environment = env
+        var env = ProcessInfo.processInfo.environment; env["PORT"] = "0"; env["PATH"] = path; env["CLAUDE_OFFICE_THEME"] = theme; env["CLAUDE_OFFICE_EXIT_WITH_PARENT"] = "1"; env["CLAUDE_OFFICE_TOKEN"] = serverToken; p.environment = env
         let out = Pipe(); p.standardOutput = out
         let err = Pipe(); p.standardError = err
         err.fileHandleForReading.readabilityHandler = { h in if let s = String(data: h.availableData, encoding: .utf8), !s.isEmpty { writeLog("server: \(s)") } }
@@ -455,7 +457,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func serverReady(_ url: URL) {
         guard baseURL == nil else { return }
         baseURL = url; serverDown = false
-        web.load(URLRequest(url: url))
+        // The server answers with a cookie and sends the page on to the address without the token.
+        web.load(URLRequest(url: URL(string: url.absoluteString + "/?token=" + serverToken)!))
         if timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick() }
             refreshUsage()
@@ -465,14 +468,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     // MARK: Menu bar and notifications
+    func serverRequest(_ base: URL, _ path: String) -> URLRequest {
+        var r = URLRequest(url: base.appendingPathComponent(path))
+        r.setValue("Bearer " + serverToken, forHTTPHeaderField: "Authorization")
+        return r
+    }
     func tick() {
         guard let base = baseURL else { return }
-        URLSession.shared.dataTask(with: base.appendingPathComponent("api/sessions")) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: serverRequest(base, "api/sessions")) { [weak self] data, _, _ in
             guard let self, let data, let list = try? JSONDecoder().decode([Session].self, from: data) else { return }
             let raw = String(data: data, encoding: .utf8) ?? "[]"
             DispatchQueue.main.async { self.handle(list, raw: raw) }
         }.resume()
-        URLSession.shared.dataTask(with: base.appendingPathComponent("api/usage")) { [weak self] data, _, _ in
+        URLSession.shared.dataTask(with: serverRequest(base, "api/usage")) { [weak self] data, _, _ in
             guard let self, let data, let text = String(data: data, encoding: .utf8) else { return }
             DispatchQueue.main.async { self.fileUsageJSON = text; self.refreshTitle() }
         }.resume()
@@ -597,7 +605,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     // Same request the UI sends. The server accepts POST only with an Origin equal to its own address.
     func focusSession(_ id: String) {
         guard let base = baseURL else { return }
-        var req = URLRequest(url: base.appendingPathComponent("api/focus")); req.httpMethod = "POST"
+        var req = serverRequest(base, "api/focus"); req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.setValue(base.absoluteString, forHTTPHeaderField: "Origin")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["sessionId": id])

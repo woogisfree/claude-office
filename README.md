@@ -168,6 +168,8 @@ Run the server on its own to work on the UI in a browser:
 PORT=0 node server/server.mjs
 ```
 
+Open the address it prints, including the `?token=` part. Every request needs this token, because other accounts on the same Mac can reach a local port too. The token is new on each start, and the app passes its own.
+
 Run the tests (Node's built-in runner, no installation needed). They cover token aggregation, transcript parsing, and the layout calculation:
 
 ```bash
@@ -179,6 +181,20 @@ To try how the app handles claude.ai usage failures (a lost login, a refused org
 ```bash
 CLAUDE_OFFICE_USAGE_ORIGIN=http://127.0.0.1:47123 "build/Claude Office.app/Contents/MacOS/ClaudeOffice"
 ```
+
+## Versioning
+
+Versions are `MAJOR.MINOR.PATCH`. The biggest change since the last tag decides which number goes up, and the numbers after it go back to 0.
+
+| Raise | When | Example |
+|---|---|---|
+| `PATCH` | Only fixes: bugs, security, or speed. Nobody has to change how they use the app or the server. | A wrong number on a card is corrected |
+| `MINOR` | Something new can be done or chosen, or, before 1.0.0, something has to be used differently. | Auto clock-out is added; opening the server in a browser needs a token |
+| `MAJOR` | From 1.0.0 on: something has to be used differently, or a feature or a supported macOS or Node version is dropped. | Node 18 is no longer supported |
+
+- 1.0.0 is for when the menu, the settings, and the way to start the app are meant to stay as they are.
+- Changes to documents, tests, CI, or internal structure alone do not get a version.
+- To release, set the same version in `package.json` and `app/Info.plist`, merge it to `main`, and put an annotated tag `vX.Y.Z` on that commit. A published tag is never moved: a mistake gets the next `PATCH`.
 
 ## License
 
