@@ -254,3 +254,18 @@ test('listProcessArgs: runs ps once within the cache time and again after it', a
   assert.notEqual(await m.listProcessArgs(run, now), first);
   assert.equal(calls, 2);
 });
+
+test('updateStats: a line that is read while it is being written is counted once it is complete', async () => {
+  const now = new Date().toISOString();
+  const row = (id) => line({ type: 'assistant', timestamp: now, message: { id, role: 'assistant', usage: { output_tokens: 10 }, content: [{ type: 'text', text: '안녕하세요' }] } });
+  const f = writeTranscript('partial.jsonl', [JSON.parse(row('p1'))]);
+  const total = async () => m.statsView(await m.updateStats(f)).tokensToday;
+  assert.equal(await total(), 10);
+  const bytes = Buffer.from(row('p2') + '\n'), cutAt = bytes.indexOf(Buffer.from('안')) + 1; // in the middle of a Korean character
+  fs.appendFileSync(f, bytes.subarray(0, 20)); assert.equal(await total(), 10);
+  fs.appendFileSync(f, bytes.subarray(20, cutAt)); assert.equal(await total(), 10);
+  fs.appendFileSync(f, bytes.subarray(cutAt)); assert.equal(await total(), 20);
+  // A whole line without its newline counts at once, and only once when the newline follows.
+  fs.appendFileSync(f, row('p3')); assert.equal(await total(), 30);
+  fs.appendFileSync(f, '\n' + row('p4') + '\n'); assert.equal(await total(), 40);
+});

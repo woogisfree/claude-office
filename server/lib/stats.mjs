@@ -1,9 +1,10 @@
 // Token and working-time statistics read incrementally from transcripts.
 import fsp from 'node:fs/promises';
+import { StringDecoder } from 'node:string_decoder';
 import { CHUNK } from './config.mjs';
 
 // ───────────────────────── Token stats ─────────────────────────
-// file -> {pos, day, tokens, seen:Set, workMs, lastReq, lastEnd, events:[[ts,weighted]], touched}
+// file -> {pos, day, tokens, seen:Set, workMs, lastReq, lastEnd, events:[[ts,weighted]], touched, carry, decoder}
 // tokens is the plain count shown to the user. events hold weighted values, which only the token rate (caffeine rush) uses.
 const statsState = new Map();
 const statsLocks = new Map();
@@ -55,12 +56,14 @@ export async function findTodayStart(fh, size, midnight) {
   return 0;
 }
 
+const isJson = (s) => { try { JSON.parse(s); return true; } catch { return false; } };
+
 async function doUpdateStats(file) {
   let st = statsState.get(file);
   const stat = await fsp.stat(file);
   const today = dayKey();
   if (!st || st.day !== today || stat.size < st.pos) {
-    st = { pos: 0, day: today, tokens: 0, seen: new Set(), workMs: 0, lastReq: 0, lastEnd: 0, events: [], touched: 0, carry: '' };
+    st = { pos: 0, day: today, tokens: 0, seen: new Set(), workMs: 0, lastReq: 0, lastEnd: 0, events: [], touched: 0, carry: '', decoder: new StringDecoder('utf8') };
     statsState.set(file, st);
   }
   st.touched = Date.now();
@@ -72,12 +75,14 @@ async function doUpdateStats(file) {
       const len = Math.min(CHUNK, stat.size - st.pos);
       const buf = Buffer.alloc(len);
       await fh.read(buf, 0, len, st.pos);
-      let text = st.carry + buf.toString('utf8');
+      const text = st.carry + st.decoder.write(buf);
       const nl = text.lastIndexOf('\n');
-      if (nl < 0 && st.pos + len < stat.size) { st.carry = text; st.pos += len; continue; }
-      st.carry = nl < 0 ? '' : text.slice(nl + 1);
-      const complete = nl < 0 ? text : text.slice(0, nl);
       st.pos += len;
+      // The text after the last newline is usually a line that is still being written, so it is kept for the next read.
+      // It is counted now only when it is already a whole line that just lacks its newline.
+      let complete = text.slice(0, Math.max(0, nl));
+      st.carry = text.slice(nl + 1);
+      if (st.carry && st.pos >= stat.size && isJson(st.carry)) { complete += '\n' + st.carry; st.carry = ''; }
       for (const line of complete.split('\n')) {
         if (!line) continue;
         // Skip lines from before today without parsing the JSON.
