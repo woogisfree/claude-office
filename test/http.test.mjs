@@ -88,3 +88,8 @@ test('/api/sun: reports the manual times and accepts new ones', async () => {
   assert.equal(b.sunrise, 5.5);
   assert.equal(b.sunset, 20);
 });
+
+test('a path that is not a valid URL gets 400 and does not stop the server', async () => {
+  for (const p of ['//', '///', 'http://[']) assert.equal((await request('GET', p, { headers: { authorization: '' } })).status, 400, p);
+  assert.equal((await request('GET', '/api/usage')).status, 200);
+});

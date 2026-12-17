@@ -28,7 +28,9 @@ const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin;
     if (origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) return send(403, 'bad origin');
   }
-  const url = new URL(req.url, `http://${host}`);
+  // Some request paths, such as "//", are not valid URLs. An uncaught error here would stop the server.
+  let url;
+  try { url = new URL(req.url, `http://${host}`); } catch { return send(400, 'bad request'); }
   const readBody = () => new Promise((ok) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e5) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { ok({}); } }); });
   try {
     if (req.method === 'GET' && url.pathname === '/api/sessions') {
