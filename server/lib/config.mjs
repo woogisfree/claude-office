@@ -10,4 +10,5 @@ export const TEAMS_DIR = path.join(CLAUDE, 'teams');
 export const USAGE_FILE = path.join(CLAUDE, '.statusline-ratelimit-cache');
 export const TAIL_BYTES = 256 * 1024;
 export const CHUNK = 8 * 1024 * 1024;
+export const TAIL_MAX_BYTES = 16 * 1024 * 1024;
 export const WORKING_STALE_MS = 30 * 60 * 1000;

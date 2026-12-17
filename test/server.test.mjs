@@ -293,3 +293,16 @@ test('statsView: an unfinished turn counts up to now only while the session work
   assert.equal(minutes(m.statsView(st, true)), 12);
   assert.equal(minutes(m.statsView(st, false)), 3);
 });
+
+test('summarize: reads further back when the last line is larger than the tail', async () => {
+  const f = writeTranscript('huge-line.jsonl', [
+    { type: 'user', message: { role: 'user', content: 'read the big file' } },
+    { type: 'assistant', message: { role: 'assistant', model: 'claude-x', usage: { input_tokens: 5000 }, content: [] } },
+    { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'x'.repeat(600 * 1024) }] } },
+    { type: 'system', note: 'a small line after it' },
+  ]);
+  const s = await m.summarize(f, 'huge-line');
+  assert.equal(s.ctxTokens, 5000);
+  assert.equal(s.lastPrompt, 'read the big file');
+  assert.equal(s.activity, '@result');
+});

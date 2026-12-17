@@ -1,7 +1,7 @@
 // Finding a session's transcript and summarizing its tail: title, last prompt, current activity, context size, and tool failures.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { PROJECTS_DIR } from './config.mjs';
+import { PROJECTS_DIR, TAIL_BYTES, TAIL_MAX_BYTES } from './config.mjs';
 import { readTail, parseLines, exists, cut, stripTags } from './util.mjs';
 
 // ───────────────────────── Finding transcripts ─────────────────────────
@@ -55,8 +55,14 @@ export async function summarize(file, sessionId) {
 }
 
 async function summarizeFile(file, sessionId) {
-  const { text } = await readTail(file);
-  const rows = parseLines(text);
+  // One line can be larger than the tail (a big tool result or an image), which would hide the last answer and leave the card empty.
+  // Read further back until an answer with its token usage is found.
+  let rows;
+  for (let bytes = TAIL_BYTES; ; bytes *= 4) {
+    const { text, size } = await readTail(file, bytes);
+    rows = parseLines(text);
+    if (bytes >= size || bytes >= TAIL_MAX_BYTES || rows.some((r) => r.type === 'assistant' && r.message?.usage)) break;
+  }
   let title = titleMemo.get(sessionId) || '';
   let lastPrompt = '';
   let activity = '';
