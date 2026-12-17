@@ -109,7 +109,8 @@ test('token: the server makes its own and prints it when it was not given one', 
   const p = spawn(process.execPath, [serverFile], { env: own, stdio: ['ignore', 'pipe', 'inherit'] });
   try {
     const out = await new Promise((ok) => p.stdout.once('data', (d) => ok(String(d))));
-    const [, url, token] = out.match(/(http:\/\/localhost:\d+)\/\?token=([0-9a-f]{64})/);
+    const [, ownPort, token] = out.match(/http:\/\/localhost:(\d+)\/\?token=([0-9a-f]{64})/);
+    const url = `http://127.0.0.1:${ownPort}`; // the server listens on IPv4 only, and fetch in Node 18 may try only the IPv6 address of localhost
     assert.equal((await fetch(url + '/api/sessions')).status, 401);
     assert.equal((await fetch(url + '/api/sessions', { headers: { authorization: `Bearer ${token}` } })).status, 200);
   } finally { p.kill(); }
