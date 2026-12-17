@@ -1,7 +1,7 @@
 // Running sessions, their subagents, and tmux teammates, assembled from ~/.claude and the process list.
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { SESSIONS_DIR, TEAMS_DIR, WORKING_STALE_MS } from './config.mjs';
+import { SESSIONS_DIR, TEAMS_DIR, WORKING_STALE_MS, SUBAGENT_SILENT_MS, FINISHED_SHOW_MS } from './config.mjs';
 import { sh } from './util.mjs';
 import { findTranscript, summarize, contextLimit } from './transcripts.mjs';
 import { updateStats, statsView, startOfToday } from './stats.mjs';
@@ -74,17 +74,23 @@ export async function buildSubagents(parent, transcript) {
   for (const n of names) {
     if (!n.endsWith('.meta.json')) continue;
     try {
-      const meta = JSON.parse(await fsp.readFile(path.join(sub, n), 'utf8'));
-      if (meta.finished) continue;
+      const metaFile = path.join(sub, n);
+      const meta = JSON.parse(await fsp.readFile(metaFile, 'utf8'));
+      // A finished subagent stays listed as resting for a moment, so the app sees it stop working and can notify.
+      if (meta.finished && Date.now() - (await fsp.stat(metaFile)).mtimeMs > FINISHED_SHOW_MS) continue;
       const jl = path.join(sub, n.replace(/\.meta\.json$/, '.jsonl'));
       const stat = await fsp.stat(jl).catch(() => null);
       if (!stat || Date.now() - stat.mtimeMs > WORKING_STALE_MS) continue;
       const id = n.replace(/\.meta\.json$/, '');
       const sum = await summarize(jl, `${parent.sessionId}:${id}`).catch(() => ({}));
+      // A long command writes nothing while it runs, so silence alone does not mean the work is over. Only `finished` or a final answer does.
+      const done = !!meta.finished || !!sum.turnEnded;
+      // Silent for longer than any command may run: it was stopped without being marked as finished, so it leaves without counting as finished work.
+      if (!done && Date.now() - stat.mtimeMs > SUBAGENT_SILENT_MS) continue;
       out.push({
         kind: 'subagent', sessionId: `${parent.sessionId}:${id}`, parentId: parent.sessionId, pid: parent.pid,
         name: meta.description || meta.agentType || id, cwd: parent.cwd, startedAt: meta.startedAt || stat.birthtimeMs,
-        status: Date.now() - stat.mtimeMs < 20_000 ? 'busy' : 'idle', activity: sum.activity || '', ctxTokens: sum.ctxTokens || 0, ctxLimit: contextLimit(sum.model, sum.ctxTokens), model: sum.model || '',
+        status: done ? 'idle' : 'busy', activity: sum.activity || '', ctxTokens: sum.ctxTokens || 0, ctxLimit: contextLimit(sum.model, sum.ctxTokens), model: sum.model || '',
         failStreak: sum.failStreak || 0, lastPrompt: '', title: '', workedMs: 0,
         tokensToday: stats.views.get(id)?.tokensToday || 0, weightedPerMin: stats.views.get(id)?.weightedPerMin || 0,
       });

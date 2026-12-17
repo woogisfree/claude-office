@@ -69,12 +69,14 @@ async function summarizeFile(file, sessionId) {
   let ctxTokens = 0;
   let model = '';
   let failStreak = 0;
+  let turnEnded = false; // the last message is a final answer
 
   for (const r of rows) {
     if (r.type === 'ai-title' && (r.aiTitle || r.title)) title = r.aiTitle || r.title;
     const msg = r.message;
     if (!msg) continue;
     if (r.type === 'user' && msg.role === 'user') {
+      turnEnded = false;
       const c = msg.content;
       if (typeof c === 'string') {
         lastPrompt = cut(stripTags(c), 140); failStreak = 0; activity = '';
@@ -91,6 +93,7 @@ async function summarizeFile(file, sessionId) {
         }
       }
     } else if (r.type === 'assistant' && msg.role === 'assistant') {
+      turnEnded = msg.stop_reason === 'end_turn';
       if (msg.model && msg.model !== '<synthetic>') model = msg.model;
       const u = msg.usage;
       if (u) ctxTokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
@@ -102,5 +105,5 @@ async function summarizeFile(file, sessionId) {
     }
   }
   if (title) titleMemo.set(sessionId, title);
-  return { title, lastPrompt, activity, ctxTokens, model, failStreak };
+  return { title, lastPrompt, activity, ctxTokens, model, failStreak, turnEnded };
 }
