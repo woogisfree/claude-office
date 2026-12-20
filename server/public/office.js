@@ -82,7 +82,7 @@ function drawRoom(t) {
   if (theme === 'office') drawShafts();
   L.win = { x: MARGIN + 2, y: 10, w: doorL - 58 - (MARGIN + 2), h: 36 };
   drawWindows(L.win.x, L.win.w, L.win.y, L.win.h, t);
-  drawClock(doorL - 14, 22);
+  L.clock = { x: doorL - 14, y: 22 }; // drawn on the text layer (sky.js drawClock)
   if (theme !== 'xmas') ctx.drawImage(spPlant(), doorL - 52, WALL_H - 15);
   if (theme === 'office' && L.leftCols >= 1) drawPets(t); // Skipped when there is no left group, since the cat's spot would overlap the aisle.
   if (theme === 'mine') for (let x = L.offX + MARGIN + 30; x < L.offX + L.cw - 90; x += 70) { rect(x, 18, 4, 14, '#5a3e28'); rect(x - 1, 14, 6, 5, OUT); const f = Math.floor(t * 6 + x) % 3; rect(x, 9 - (f === 0 ? 1 : 0), 4, 6, '#ff9a2a'); rect(x + 1, 8 - (f === 1 ? 2 : 0), 2, 5, '#ffd24a'); }

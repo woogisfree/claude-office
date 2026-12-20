@@ -109,14 +109,34 @@ function drawWindows(x0, w, y0, h, t) {
   for (let i = 0; i < n; i += 2) { const px = Math.round(x0 + (i * (w - 3)) / n) + 10; rect(px, y0 + h - 4, 5, 4, '#d98a5c'); rect(px + 1, y0 + h - 7, 1, 3, '#4f9a4f'); rect(px + 3, y0 + h - 8, 1, 4, '#5fb05f'); rect(px, y0 + h - 8, 2, 1, '#6bc36b'); rect(px + 3, y0 + h - 9, 2, 1, '#6bc36b'); }
 }
 
-function drawClock(cx, cy) {
-  const c = cityClock(Date.now(), sunInfo.utcOffset), mine = theme === 'mine';
-  disc(ctx, cx, cy, 8, OUT); disc(ctx, cx, cy, 7, mine ? '#4a2a22' : '#7a5a3c'); disc(ctx, cx, cy, 6, mine ? '#2a1010' : '#f6f1e4');
-  rect(cx - 1, cy - 6, 1, 1, mine ? '#ff6a5a' : '#333'); rect(cx - 1, cy + 5, 1, 1, mine ? '#ff6a5a' : '#333'); rect(cx - 6, cy - 1, 1, 1, mine ? '#ff6a5a' : '#333'); rect(cx + 5, cy - 1, 1, 1, mine ? '#ff6a5a' : '#333');
-  const hand = (ang, len, c) => { ctx.fillStyle = c; for (let i = 0; i <= len; i++) ctx.fillRect(Math.round(cx - 1 + Math.sin(ang) * i), Math.round(cy - 1 - Math.cos(ang) * i), 1, 1); };
+// The wall clock is drawn as vector shapes on the high-resolution text layer (scene.js planText), so it stays sharp at any zoom.
+// The pixel canvas only records where it goes (L.clock). The night tint is applied here, since the darkness overlay does not reach this layer.
+function drawClock(cx, cy, h, m, night) {
+  const mine = theme === 'mine', R = 8.6, g = tx;
+  g.save(); g.translate(cx + 0.5, cy + 0.5);
+  g.beginPath(); g.arc(0, 0.6, R + 0.4, 0, Math.PI * 2); g.fillStyle = 'rgba(40,24,20,.28)'; g.fill(); // shadow on the wall
+  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fillStyle = OUT; g.fill();
+  const rim = g.createLinearGradient(0, -R, 0, R);
+  rim.addColorStop(0, mine ? '#6a3a2e' : '#a37a52'); rim.addColorStop(1, mine ? '#3a1e18' : '#6a4a30');
+  g.beginPath(); g.arc(0, 0, R - 0.7, 0, Math.PI * 2); g.fillStyle = rim; g.fill();
+  const face = g.createRadialGradient(-1.5, -2, 0.5, 0, 0, R - 1.8);
+  face.addColorStop(0, mine ? '#3a1616' : '#fffdf6'); face.addColorStop(1, mine ? '#220c0c' : '#ece4d0');
+  g.beginPath(); g.arc(0, 0, R - 1.8, 0, Math.PI * 2); g.fillStyle = face; g.fill();
+  const ink = mine ? '#ff6a5a' : '#3a3036';
+  g.strokeStyle = ink; g.lineCap = 'round';
+  for (let i = 0; i < 12; i++) { // hour ticks, longer at 12/3/6/9
+    const a = (i / 12) * Math.PI * 2, big = i % 3 === 0, r0 = R - (big ? 4.1 : 3.2), r1 = R - 2.5;
+    g.lineWidth = big ? 0.6 : 0.3;
+    g.beginPath(); g.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); g.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1); g.stroke();
+  }
   const col = mine ? '#ff5a4a' : '#2a2430';
-  hand(((c.h % 12) + c.m / 60) / 12 * Math.PI * 2, 3, col);
-  hand(c.m / 60 * Math.PI * 2, 5, col);
+  const hand = (ang, len, w) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(-Math.sin(ang) * 0.9, Math.cos(ang) * 0.9); g.lineTo(Math.sin(ang) * len, -Math.cos(ang) * len); g.stroke(); };
+  hand(((h % 12) + m / 60) / 12 * Math.PI * 2, 3.4, 0.9);
+  hand(m / 60 * Math.PI * 2, 5.0, 0.6);
+  g.beginPath(); g.arc(0, 0, 0.7, 0, Math.PI * 2); g.fillStyle = mine ? '#ffb04a' : '#c0453a'; g.fill();
+  g.beginPath(); g.ellipse(-2.4, -3.4, 2.6, 1.2, -0.6, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.22)'; g.fill(); // glass glare
+  if (night > 0) { g.beginPath(); g.arc(0, 0, R + 0.5, 0, Math.PI * 2); g.fillStyle = `rgba(10,14,48,${0.46 * night})`; g.fill(); }
+  g.restore();
 }
 
 // At night, darken the room and light up only the lamp and monitor surroundings in stages.

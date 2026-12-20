@@ -270,6 +270,11 @@ function drawFullTag(e, d) {
 let textSig = '';
 function planText(t) {
   const items = [];
+  if (L.clock) {
+    const c = cityClock(Date.now(), sunInfo.utcOffset), { x, y } = L.clock;
+    const night = theme === 'mine' ? 0 : Math.round(nightLevel(currentHour()) * 20) / 20;
+    items.push({ key: ['clock', x, y, c.h, c.m, theme, night], run: () => drawClock(x, y, c.h, c.m, night) });
+  }
   for (const e of emps.values()) {
     if (e.leaving || e.x === -100) continue;
     const d = deskPos(e.desk);
