@@ -34,13 +34,14 @@ function hash(str) {
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
-const SKINS = ['#f6d5b4', '#e8b88a', '#cf9768', '#9a6444', '#fbe0c8'];
-const HAIRS = ['#3a2a22', '#6a4328', '#b8742f', '#e0bf6a', '#5a5f70', '#b8564f'];
+const SKINS = ['#f6d5b4', '#e8b88a', '#cf9768', '#a8714e', '#fbe0c8'];
+const HAIRS = ['#4a3530', '#7a4e30', '#c4823c', '#ecc874', '#6a7088', '#c9655a', '#e79ab4', '#6fa79c'];
 const SHIRTS = ['#7fa6d6', '#e48a8a', '#8cc59a', '#b79ae0', '#efb45f', '#6cc0c4', '#b5ad9c'];
-const PROPS = ['none', 'cap', 'beanie', 'phones', 'glasses', 'shades'];
+const PROPS = ['none', 'none', 'none', 'none', 'cap', 'beanie', 'none', 'shades'];
+// The hair styles and outfits are defined with their sprites in art.js.
 function look(id) {
   const h = hash(id);
-  return { skin: SKINS[h % 5], hair: HAIRS[(h >>> 3) % 6], shirt: SHIRTS[(h >>> 6) % 7], prop: PROPS[(h >>> 9) % 6], elf: (h >>> 12) % 360 };
+  return { skin: SKINS[h % 5], hair: HAIRS[(h >>> 3) % 8], shirt: SHIRTS[(h >>> 6) % 7], prop: PROPS[(h >>> 9) % 8], style: HAIR_STYLES[(h >>> 14) % HAIR_STYLES.length], outfit: OUTFIT_NAMES[(h >>> 19) % OUTFIT_NAMES.length] };
 }
 
 const L = { gx: 0, rowPitch: 60, offX: 0, cw: 0, zoom: 2.5, leftCols: 1, cols: 3, rows: 7, desks: 21, W: 0, H: 0, aisleX: 0, doorX: 0, corrY: 0, top: 0 };

@@ -118,16 +118,17 @@ function renderEmployee(e, t) {
   const idleMin = (Date.now() - (e.data.statusUpdatedAt || Date.now())) / 60000;
   const surprised = e.surprise > 0;
   const o = {
-    facing: e.walking ? e.face : e.sulk > 0 ? 'back' : 'front', flip: e.flip, walking: e.walking, sit: resting,
-    typing: atDesk && st === 'busy', fast: e.hot, seed: e.seed, hand: atDesk && st === 'waiting', jitter: e.hot && atDesk,
-    wide: e.hot || surprised, sleepy: resting && idleMin > 15, sweat: atDesk && st === 'busy' && e.data.failStreak >= 3,
+    facing: e.walking ? e.face : e.sulk > 0 ? 'back' : 'front', flip: e.flip, walking: e.walking,
+    sit: resting ? (theme === 'xmas' ? 5 : 2) : undefined, // the wooden Christmas chair has no cushion to hide the lap, so the body sits lower
+    desk: atDesk && e.sulk <= 0, action: atDesk && st === 'busy' ? deskAction(e.data.activity, e.hot) : '', fast: e.hot, seed: e.seed, hand: atDesk && st === 'waiting', jitter: e.hot && atDesk,
+    wide: e.hot, happy: surprised, sleepy: resting && idleMin > 15, sweat: atDesk && st === 'busy' && e.data.failStreak >= 3,
     fire: theme === 'mine' && e.hot && atDesk,
     hat: theme === 'xmas' ? 'xmas' : theme === 'mine' ? 'miner' : party(e) ? 'party' : null,
     shirt: theme === 'xmas' ? '#c43030' : theme === 'mine' ? '#b08a3a' : null,
   };
   const y = e.y - (surprised ? 3 : 0);
   e.headY = drawChar(e.x, y, e.look, o, t);
-  if (resting) drawMug(Math.round(e.x) + 5, Math.round(e.y) - 7, idleMin > 15 ? 0 : 1, t);
+  if (resting) drawMug(Math.round(e.x) + 5, Math.round(e.y) - (theme === 'xmas' ? 7 : 11), idleMin > 15 ? 0 : 1, t);
 }
 
 // Papers burst off the stack of an employee in a caffeine rush and flutter down. Position is a function of time, so no extra state is stored.
@@ -368,7 +369,7 @@ function empAt(ev) {
   for (const e of emps.values()) {
     if (e.leaving || e.x === -100) continue;
     // Treat the employee and any part of their desk area (monitor, desk, recliner, name tag) as the same target.
-    const onBody = Math.abs(x - e.x) < 8 && y > e.y - 23 && y < e.y + 2;
+    const onBody = Math.abs(x - e.x) < 8 && y > e.y - 28 && y < e.y + 2;
     const d = deskPos(e.desk);
     const onDesk = x >= d.x - GUTTER && x < d.x - GUTTER + CELL_W && y >= d.y && y < d.y + CELL_H;
     if (onBody || onDesk) best = e;

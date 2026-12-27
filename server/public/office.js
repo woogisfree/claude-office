@@ -1,6 +1,6 @@
 // Draws the themed room, desks, monitors, chairs, paper stacks, and mugs pixel by pixel.
 const PAL = {
-  office: { wall: '#f6e9cb', stripe: '#f0e0bd', rail: '#e9d4a2', wains: '#8fae8b', wainsHi: '#a9c7a2', base: '#6b5a44', fA: '#e2bd88', fB: '#d9b27c', seam: '#bf9560', rug: '#b9604a', rugHi: '#dc8f6b', rugEdge: '#f2dfb0', rugLine: '#9a4a38', desk: '#c68e5c', deskHi: '#e6b684', deskLo: '#93633d', rest: '#d9915a', restHi: '#f0b584', restLo: '#a9683c' },
+  office: { wall: '#50617f', stripe: '#50617f', rail: '#6c7f9f', wains: '#445470', wainsHi: '#4e5f7d', base: '#2c374d', fA: '#b98a5e', fB: '#b28358', seam: '#a97b50', rug: '#5b86a3', rugHi: '#6592af', rugEdge: '#4b7390', rugLine: '#527b97', desk: '#8f5c38', deskHi: '#b47c50', deskLo: '#6d4429', rest: '#5f9088', restHi: '#86b5aa', restLo: '#45706a' },
   mine: { wall: '#4a3a2f', stripe: '#43342a', rail: '#6a5444', wains: '#33281f', wainsHi: '#46372b', base: '#1e1712', fA: '#5e4d3f', fB: '#564638', seam: '#3b2f26', rug: '#2e241d', rugHi: '#4a3b30', rugEdge: '#6a5444', rugLine: '#241b15', desk: '#7d7d86', deskHi: '#a4a4ae', deskLo: '#52525a', rest: '#7a5a3c', restHi: '#9a7650', restLo: '#58402a' },
   xmas: { wall: '#2f6b46', stripe: '#2a5f3e', rail: '#d8c07a', wains: '#8a2b2b', wainsHi: '#a83838', base: '#5a1c1c', fA: '#e2d8c8', fB: '#d9cebd', seam: '#c0b4a0', rug: '#b33a3a', rugHi: '#d95a5a', rugEdge: '#e8d9a8', rugLine: '#8a2b2b', desk: '#2f7a4e', deskHi: '#4ea072', deskLo: '#1f5236', rest: '#c24a4a', restHi: '#e06a6a', restLo: '#8a3030' },
 };
@@ -46,10 +46,11 @@ function paintRoomBase() {
   for (let x = 0; x < L.W; x += 8) rect(x, 0, 2, WALL_H - 16, p.stripe);
   rect(0, WALL_H - 18, L.W, 2, p.rail);
   rect(0, WALL_H - 16, L.W, 16, p.wains); rect(0, WALL_H - 16, L.W, 1, p.wainsHi);
-  for (let x = 4; x < L.W; x += 20) { rect(x, WALL_H - 13, 14, 9, p.wainsHi); rect(x + 1, WALL_H - 12, 12, 7, p.wains); }
+  if (theme !== 'office') for (let x = 4; x < L.W; x += 20) { rect(x, WALL_H - 13, 14, 9, p.wainsHi); rect(x + 1, WALL_H - 12, 12, 7, p.wains); }
   rect(0, WALL_H - 3, L.W, 3, p.base);
   if (theme === 'mine') for (let i = 0; i < 40; i++) { const rx = hh(i, 1) % L.W, ry = hh(i, 2) % (WALL_H - 20); rect(rx, ry, 3 + (i % 3), 2, p.wains); rect(rx, ry, 3 + (i % 3), 1, p.rail); }
-  // Floor: wooden planks, with plank lengths staggered within a row.
+  if (theme === 'office') { paintOfficeFloor(p); return; }
+  // Mine and Christmas floor: wooden planks, with plank lengths staggered within a row.
   rect(0, WALL_H, L.W, L.H - WALL_H, p.fA);
   for (let r = 0, y = WALL_H; y < L.H; y += 6, r++) {
     rect(0, y, L.W, 1, p.seam);
@@ -74,16 +75,61 @@ function paintRoomBase() {
   for (const [rx, ry, rw, rh] of rugs) { rect(rx + 2, ry + 2, rw - 4, 1, p.rugLine); rect(rx + 2, ry + rh - 3, rw - 4, 1, p.rugLine); }
 }
 
+// The office floor: calm wooden planks, a strip of light tiles along the wall (the pantry), and a plain carpet in the aisle.
+function paintOfficeFloor(p) {
+  rect(0, WALL_H, L.W, L.H - WALL_H, p.fA);
+  for (let r = 0, y = WALL_H; y < L.H; y += 8, r++) {
+    rect(0, y, L.W, 1, p.seam);
+    for (let x = ((r * 29) % 48) - 48; x < L.W; x += 48) { rect(x, y, 1, 8, p.seam); if (hh(r, x) % 2) rect(x + 1, y + 1, 47, 7, p.fB); }
+  }
+  rect(0, WALL_H, L.W, CORR_H, '#e6ddd0');
+  for (let x = 0; x < L.W; x += 8) rect(x, WALL_H, 1, CORR_H, '#d3c8b9');
+  rect(0, WALL_H + 8, L.W, 1, '#d3c8b9'); rect(0, WALL_H, L.W, 1, '#b9ad9e'); rect(0, WALL_H + CORR_H - 1, L.W, 1, '#6d4f38');
+  const x = L.aisleX - AISLE / 2 + 2, w = AISLE - 4, y = WALL_H + CORR_H;
+  rect(x, y, w, L.H - y, p.rugEdge); rect(x + 2, y, w - 4, L.H - y, p.rug);
+  for (let yy = y + 3, k = 0; yy < L.H; yy += 4, k++) for (let xx = x + 4 + (k % 2) * 3; xx < x + w - 4; xx += 6) rect(xx, yy, 1, 1, p.rugHi);
+}
+// Furniture along the office wall. x is the left edge and b is the y coordinate of the floor it stands on.
+function shelf(x, b, seed) {
+  pbox(x, b - 27, 30, 27, '#a87647', '#c99762', '#7d5431');
+  for (let s = 0; s < 2; s++) {
+    const y = b - 24 + s * 12; rect(x + 2, y, 26, 10, '#5a3b26'); rect(x + 2, y + 10, 26, 1, '#c99762');
+    for (let i = 0, xx = x + 3; xx < x + 26; i++) { const k = hh(seed + s * 9, i), h = 6 + (k % 3); if (k % 6 === 0) { xx += 3; continue; } rect(xx, y + 10 - h, 2, h, ['#d9776a', '#6aa88f', '#6f8fd0', '#e3b95f', '#ece3cf'][(k >>> 3) % 5]); xx += 2; }
+  }
+}
+function vending(x, b) {
+  pbox(x, b - 30, 19, 30, '#d9655f', '#ee8f86', '#a84640'); rect(x + 2, b - 27, 11, 17, '#26334a');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) rect(x + 3 + c * 3, b - 26 + r * 6, 2, 4, ['#7fd0a8', '#ffd166', '#8ec5ff', '#ff9f8a'][(r * 2 + c) % 4]);
+  rect(x + 14, b - 25, 3, 4, '#bfe6ff'); rect(x + 14, b - 19, 3, 1, '#fff'); rect(x + 14, b - 17, 3, 1, '#fff'); rect(x + 3, b - 7, 10, 3, '#5e2523');
+}
+function cooler(x, b, t) {
+  pbox(x, b - 15, 11, 15, '#eef2f6', '#fff', '#b9c4d0'); pbox(x + 1, b - 26, 9, 12, '#9fd6f2', '#d3effc', '#76b4d6');
+  rect(x + 3, b - 11, 2, 2, '#5b8fe0'); rect(x + 6, b - 11, 2, 2, '#e06a6a'); const u = Math.floor(t * 2) % 8; if (u < 4) rect(x + 5, b - 18 - u, 1, 1, '#fff');
+}
+function counter(x, b, t) {
+  pbox(x, b - 14, 40, 14, '#8aa79b', '#e9e4da', '#66837a'); rect(x + 1, b - 13, 38, 2, '#f4efe4'); rect(x + 13, b - 10, 1, 8, '#66837a'); rect(x + 26, b - 10, 1, 8, '#66837a');
+  pbox(x + 4, b - 25, 11, 12, '#4a5068', '#6d7590', '#343a4e'); rect(x + 7, b - 20, 5, 6, '#20242f'); rect(x + 8, b - 17, 3, 3, '#fff'); rect(x + 12, b - 23, 1, 1, '#7ee787');
+  if (Math.floor(t * 2) % 3) rect(x + 9, b - 20 + (Math.floor(t * 2) % 2), 1, 2, 'rgba(255,255,255,.6)');
+  drawMug(x + 20, b - 19, 0, t); drawMug(x + 29, b - 19, 0, t);
+}
+function boxes(x, b) { for (const [dx, dy] of [[0, 0], [13, 0], [6, 9]]) { pbox(x + dx, b - 10 - dy, 13, 10, '#d3a469', '#e8c48f', '#a97c48'); rect(x + dx + 5, b - 9 - dy, 3, 4, '#f3e3c3'); } }
+// Placed from left to right, after the cat's cushion. Pieces that would reach the door (right) are left out, so a narrow window simply shows fewer.
+function drawFurniture(t, right) {
+  const b = WALL_H + 2; let x = L.offX + 34;
+  const pieces = [[() => shelf(x, b, 1), 30], [() => shelf(x, b, 5), 34], [() => ctx.drawImage(spPlant(), x, b - 16), 18], [() => counter(x, b, t), 43], [() => cooler(x, b, t), 14], [() => vending(x, b), 24], [() => ctx.drawImage(spPlant(), x, b - 16), 20], [() => boxes(x, b), 32], [() => shelf(x, b, 9), 34], [() => shelf(x, b, 12), 34]];
+  for (const [fn, w] of pieces) { if (x + w > right) break; fn(); x += w; }
+}
 function drawRoom(t) {
   const p = pal();
   drawRoomBase();
-  // The big window and wall decor are placed left of the door as clock, plant, window. They follow along when the column count changes.
+  // The big window and wall decor are placed left of the door. They follow along when the column count changes.
   const doorL = L.doorX - 14;
   if (theme === 'office') drawShafts();
-  L.win = { x: MARGIN + 2, y: 10, w: doorL - 58 - (MARGIN + 2), h: 36 };
+  // The office window is less tall, to leave room for the furniture below it, and wider, because no plant or tree stands beside it.
+  L.win = theme === 'office' ? { x: MARGIN + 2, y: 6, w: doorL - 34 - (MARGIN + 2), h: 32 } : { x: MARGIN + 2, y: 10, w: doorL - 58 - (MARGIN + 2), h: 36 };
   drawWindows(L.win.x, L.win.w, L.win.y, L.win.h, t);
   L.clock = { x: doorL - 14, y: 22 }; // drawn on the text layer (sky.js drawClock)
-  if (theme !== 'xmas') ctx.drawImage(spPlant(), doorL - 52, WALL_H - 15);
+  if (theme === 'office') drawFurniture(t, doorL - 4); else if (theme !== 'xmas') ctx.drawImage(spPlant(), doorL - 52, WALL_H - 15);
   if (theme === 'office' && L.leftCols >= 1) drawPets(t); // Skipped when there is no left group, since the cat's spot would overlap the aisle.
   if (theme === 'mine') for (let x = L.offX + MARGIN + 30; x < L.offX + L.cw - 90; x += 70) { rect(x, 18, 4, 14, '#5a3e28'); rect(x - 1, 14, 6, 5, OUT); const f = Math.floor(t * 6 + x) % 3; rect(x, 9 - (f === 0 ? 1 : 0), 4, 6, '#ff9a2a'); rect(x + 1, 8 - (f === 1 ? 2 : 0), 2, 5, '#ffd24a'); }
   if (theme === 'xmas') {
@@ -185,7 +231,7 @@ function drawDeskBlock(d, emp, t) {
   rect(x + 4, y + 45, 4, 3, OUT); rect(x + 50, y + 45, 4, 3, OUT);
   if (theme === 'office') drawKeyboard(x + 3, y + 29); // right in front of the employee (x+11)
   // While working, the two keys under the lowered hand light up yellow and go out, as if pressed alternately. Uses the same typingLeft beat as the hands (art.js).
-  if (theme === 'office' && emp && st === 'busy') {
+  if (theme === 'office' && emp && st === 'busy' && deskAction(emp.data.activity, emp.hot) === 'type') {
     const left = typingLeft(t, emp.hot, emp.seed);
     for (const kx of left ? [6, 8] : [14, 16]) rect(x + kx, y + 31, 1, 1, '#fff0a0');
   }
@@ -195,20 +241,20 @@ function drawDeskBlock(d, emp, t) {
   }
 }
 
-function drawChairBack(d) { pbox(d.x + 4, d.y + 15, 15, 17, '#4b5a86', '#6a7bb0', '#35416a'); }
+function drawChairBack(d) { pbox(d.x + 4, d.y + 15, 15, 17, ...(theme === 'office' ? ['#d8a25e', '#efc488', '#a97a40'] : ['#4b5a86', '#6a7bb0', '#35416a'])); }
 function drawReclinerBack(d) {
   const p = pal(), x = d.x + 56, y = d.y + 6;
   rect(x + 2, y + 32, 22, 3, 'rgba(0,0,0,.18)');
   if (theme === 'mine') { pbox(x + 2, y + 10, 20, 24, p.rest, p.restHi, p.restLo); for (let k = 0; k < 3; k++) rect(x + 4, y + 16 + k * 6, 16, 1, p.restLo); return; }
   if (theme === 'xmas') { pbox(x + 2, y + 4, 20, 30, '#8a5a3c', '#b07a52', '#5e3c28'); pbox(x + 5, y, 14, 8, '#fff', '#fff', '#dde'); return; }
-  pbox(x + 2, y + 2, 20, 32, p.rest, p.restHi, p.restLo); pbox(x + 6, y - 2, 12, 8, p.restHi, '#a3b4dc', p.rest);
+  pbox(x + 2, y + 2, 20, 32, p.rest, p.restHi, p.restLo); pbox(x + 6, y - 2, 12, 8, p.restHi, p.restHi, p.rest);
 }
 function drawReclinerFront(d) {
   const p = pal(), x = d.x + 56, y = d.y + 6;
   if (theme === 'mine') { pbox(x, y + 24, 24, 12, p.restHi, '#b8926a', p.rest); return; }
   if (theme === 'xmas') { pbox(x, y + 30, 24, 4, '#6a4026', '#8a5a3c', '#4a2c1a'); return; }
   pbox(x - 1, y + 20, 6, 18, p.rest, p.restHi, p.restLo); pbox(x + 19, y + 20, 6, 18, p.rest, p.restHi, p.restLo);
-  pbox(x + 3, y + 26, 18, 12, p.restHi, '#a3b4dc', p.rest); pbox(x + 3, y + 38, 18, 4, p.rest, p.restHi, p.restLo);
+  pbox(x + 3, y + 26, 18, 12, p.restHi, p.restHi, p.rest); pbox(x + 3, y + 38, 18, 4, p.rest, p.restHi, p.restLo);
 }
 
 // Sunbeams coming through the window: the slope follows the sun's position and fades when the weather is cloudy.

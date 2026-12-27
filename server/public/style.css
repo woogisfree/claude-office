@@ -20,7 +20,7 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font
 button { font-family:inherit; background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:3px 9px; cursor:pointer; font:inherit; }
 button:hover { background:#5a483c; }
 #main { display:flex; height:calc(100% - 44px); }
-#stage { flex:1; overflow-x:hidden; overflow-y:overlay; position:relative; min-width:0; background:#e2bd88; }
+#stage { flex:1; overflow-x:hidden; overflow-y:overlay; position:relative; min-width:0; background:#b98a5e; }
 #stage::-webkit-scrollbar { width:9px; background:transparent; }
 #stage::-webkit-scrollbar-track { background:transparent; }
 #stage::-webkit-scrollbar-thumb { background:rgba(75,52,48,.55); border-radius:5px; border:2px solid transparent; background-clip:padding-box; }
