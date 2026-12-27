@@ -68,6 +68,20 @@ test('the aisle and door are inside the room and there are at least as many desk
   }
 });
 
+test('office columns are evenly spaced', () => {
+  for (const [w, h] of [[500, 600], ...SIZES]) {
+    const l = layout(w, h, 5);
+    const xs = l.cells.filter((c) => c.row === 0).map((c) => c.x);
+    const gaps = xs.slice(1).map((x, i) => x - xs[i]);
+    assert.ok(gaps.every((g) => g === gaps[0]), `${w}x${h}: uneven columns ${gaps}`);
+  }
+});
+
+test('only the mine and Christmas themes keep an aisle after the left group', () => {
+  const step = (theme) => { vm.runInContext(`theme = '${theme}'`, ctx); const l = layout(1280, 860, 5); return l.cells[l.leftCols].x - l.cells[l.leftCols - 1].x - l.CELL_W - l.gx; };
+  try { assert.deepEqual(['office', 'mine', 'xmas'].map(step), [0, 26, 26]); } finally { vm.runInContext("theme = 'office'", ctx); }
+});
+
 test('the same input gives the same layout', () => {
   assert.deepEqual(layout(1280, 860, 6), layout(1280, 860, 6));
 });

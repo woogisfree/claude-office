@@ -1,6 +1,6 @@
 // Draws the themed room, desks, monitors, chairs, paper stacks, and mugs pixel by pixel.
 const PAL = {
-  office: { wall: '#50617f', stripe: '#50617f', rail: '#6c7f9f', wains: '#445470', wainsHi: '#4e5f7d', base: '#2c374d', fA: '#b98a5e', fB: '#b28358', seam: '#a97b50', rug: '#5b86a3', rugHi: '#6592af', rugEdge: '#4b7390', rugLine: '#527b97', desk: '#8f5c38', deskHi: '#b47c50', deskLo: '#6d4429', rest: '#5f9088', restHi: '#86b5aa', restLo: '#45706a' },
+  office: { wall: '#50617f', stripe: '#50617f', rail: '#6c7f9f', wains: '#445470', wainsHi: '#4e5f7d', base: '#2c374d', fA: '#b98a5e', fB: '#b28358', seam: '#a97b50', desk: '#8f5c38', deskHi: '#b47c50', deskLo: '#6d4429', rest: '#5f9088', restHi: '#86b5aa', restLo: '#45706a' },
   mine: { wall: '#4a3a2f', stripe: '#43342a', rail: '#6a5444', wains: '#33281f', wainsHi: '#46372b', base: '#1e1712', fA: '#5e4d3f', fB: '#564638', seam: '#3b2f26', rug: '#2e241d', rugHi: '#4a3b30', rugEdge: '#6a5444', rugLine: '#241b15', desk: '#7d7d86', deskHi: '#a4a4ae', deskLo: '#52525a', rest: '#7a5a3c', restHi: '#9a7650', restLo: '#58402a' },
   xmas: { wall: '#2f6b46', stripe: '#2a5f3e', rail: '#d8c07a', wains: '#8a2b2b', wainsHi: '#a83838', base: '#5a1c1c', fA: '#e2d8c8', fB: '#d9cebd', seam: '#c0b4a0', rug: '#b33a3a', rugHi: '#d95a5a', rugEdge: '#e8d9a8', rugLine: '#8a2b2b', desk: '#2f7a4e', deskHi: '#4ea072', deskLo: '#1f5236', rest: '#c24a4a', restHi: '#e06a6a', restLo: '#8a3030' },
 };
@@ -75,7 +75,7 @@ function paintRoomBase() {
   for (const [rx, ry, rw, rh] of rugs) { rect(rx + 2, ry + 2, rw - 4, 1, p.rugLine); rect(rx + 2, ry + rh - 3, rw - 4, 1, p.rugLine); }
 }
 
-// The office floor: calm wooden planks, a strip of light tiles along the wall (the pantry), and a plain carpet in the aisle.
+// The office floor: calm wooden planks and a strip of light tiles along the wall (the pantry).
 function paintOfficeFloor(p) {
   rect(0, WALL_H, L.W, L.H - WALL_H, p.fA);
   for (let r = 0, y = WALL_H; y < L.H; y += 8, r++) {
@@ -85,9 +85,6 @@ function paintOfficeFloor(p) {
   rect(0, WALL_H, L.W, CORR_H, '#e6ddd0');
   for (let x = 0; x < L.W; x += 8) rect(x, WALL_H, 1, CORR_H, '#d3c8b9');
   rect(0, WALL_H + 8, L.W, 1, '#d3c8b9'); rect(0, WALL_H, L.W, 1, '#b9ad9e'); rect(0, WALL_H + CORR_H - 1, L.W, 1, '#6d4f38');
-  const x = L.aisleX - AISLE / 2 + 2, w = AISLE - 4, y = WALL_H + CORR_H;
-  rect(x, y, w, L.H - y, p.rugEdge); rect(x + 2, y, w - 4, L.H - y, p.rug);
-  for (let yy = y + 3, k = 0; yy < L.H; yy += 4, k++) for (let xx = x + 4 + (k % 2) * 3; xx < x + w - 4; xx += 6) rect(xx, yy, 1, 1, p.rugHi);
 }
 // Furniture along the office wall. x is the left edge and b is the y coordinate of the floor it stands on.
 function shelf(x, b, seed) {
