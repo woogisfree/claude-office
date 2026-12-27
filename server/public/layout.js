@@ -48,22 +48,24 @@ const L = { gx: 0, rowPitch: 60, offX: 0, cw: 0, zoom: 2.5, leftCols: 1, cols: 3
 function deskPos(i) {
   const row = Math.floor(i / L.cols), col = i % L.cols, pitchX = CELL_W + L.gx;
   // The GUTTER at the left of each cell is an empty side path with no desk. Employees reach their seats only through it.
-  const x = L.offX + MARGIN + GUTTER + (col < L.leftCols ? col * pitchX : L.leftCols * pitchX + AISLE + (col - L.leftCols) * pitchX);
+  const x = L.offX + MARGIN + GUTTER + (col < L.leftCols ? col * pitchX : L.leftCols * pitchX + aisleW() + (col - L.leftCols) * pitchX);
   // Split the extra row spacing between the top and bottom margins so the first and last rows do not touch the wall or floor.
   const y = Math.round(L.top + row * L.rowPitch + (L.rowPitch - CELL_H) / 2);
   return { x, y, row, col };
 }
 const MAX_LEFT = 6;
+// The mine and Christmas rooms have a rug down an aisle after the left group. The office has no aisle, so its columns are evenly spaced.
+const aisleW = () => (theme === 'mine' || theme === 'xmas' ? AISLE : 0);
 function computeLayout(count) {
   const availW = Math.max(240, stage.clientWidth), availH = Math.max(200, stage.clientHeight);
-  const widthOf = (lc) => 2 * MARGIN + lc * CELL_W + AISLE + RIGHT_COLS * CELL_W;
+  const aisle = aisleW(), widthOf = (lc) => 2 * MARGIN + lc * CELL_W + aisle + RIGHT_COLS * CELL_W;
   let z = baseZoom;
   // Only reduce the zoom when it still overflows after shrinking the left group to 0 columns, and prefer integer zoom levels.
   if (widthOf(0) * z > availW) { z = Math.floor(availW / widthOf(0)); if (z < 1) z = availW / widthOf(0); }
   L.top = WALL_H + CORR_H;
   const metrics = (zz) => {
     const Wv = Math.floor(availW / zz), Hv = Math.floor(availH / zz); // virtual size that fills the window exactly
-    const left = Math.max(0, Math.min(MAX_LEFT, Math.floor((Wv - 2 * MARGIN - AISLE - RIGHT_COLS * CELL_W) / CELL_W)));
+    const left = Math.max(0, Math.min(MAX_LEFT, Math.floor((Wv - 2 * MARGIN - aisle - RIGHT_COLS * CELL_W) / CELL_W)));
     return { Wv, Hv, left };
   };
   let m = metrics(z);
@@ -83,7 +85,7 @@ function computeLayout(count) {
   const baseH = L.top + L.rows * CELL_H + 16;
   L.rowPitch = baseH < Hv ? Math.floor(Math.min(CELL_H * 1.5, (Hv - L.top - 16) / L.rows)) : CELL_H;
   L.H = Math.max(L.top + L.rows * L.rowPitch + 16, Hv);
-  L.aisleX = L.offX + MARGIN + left * (CELL_W + L.gx) + AISLE / 2;
+  L.aisleX = L.offX + MARGIN + left * (CELL_W + L.gx) + aisle / 2; // the middle of the rug
   L.doorX = L.offX + L.cw - MARGIN - 20;
   L.corrY = WALL_H + CORR_H / 2;
 }

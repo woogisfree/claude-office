@@ -67,12 +67,12 @@ The app is built with `swiftc` and signed ad hoc, with no Xcode project. No sign
 | Thinking | Looks up with a hand on the chin. |
 | Caffeine rush | Weighted token rate above 120k per minute (see [Token counts](#token-counts)): an open mouth, shaking, and papers bursting off the stack. |
 | Waiting for approval | Waves a raised hand and shows a speech bubble. The monitor turns blue. |
-| Idle | Walks along the aisles to the recliner. A small logo bounces on the monitor. |
+| Idle | Walks between the desks to the recliner. A small logo bounces on the monitor. |
 | Finished | Walks to the door and goes home. |
 
 Every session gets its own look from its ID: 8 hairstyles, 5 outfits, and a few hats and accessories. The same session always looks the same.
 
-Employees only walk along the aisles and side paths, never through desks.
+Employees take the gap nearest to their own seat or recliner, and never walk through desks.
 
 <p align="center">
   <img src="docs/office-night.png" alt="Night scene" width="250">

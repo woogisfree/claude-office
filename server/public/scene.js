@@ -51,15 +51,12 @@ function applySessions(list) {
       // Where the employee was and what they were doing, in case the session comes back before they reach the door (see comeBack).
       const before = { phase: e.phase, path: e.path, x: e.x, y: e.y };
       e.leaving = true; e.phase = 'leave';
-      const d = deskPos(e.desk), s = seatPos(d);
-      // Before reaching the seat, retrace the path already walked; at the seat, leave through the aisle.
-      const trail = e.visited.slice().reverse();
-      const out = [{ x: L.aisleX, y: L.corrY }, { x: L.doorX, y: L.corrY }, doorPos()];
-      // At the seat or the recliner, go down to the lower lane from the current x, then move to the vertical aisle. Movement always follows an axis.
-      // Treat the end of the current path as the starting point: leave through the lower lane from the recliner, or through the left side path from the desk seat.
+      const d = deskPos(e.desk);
+      // Before reaching the seat, retrace the path already walked, which starts in front of the door. Otherwise finish the current path and leave from its end.
+      const trail = e.visited.slice().reverse().concat([doorPos()]);
       const last = e.path.length ? e.path[e.path.length - 1] : { x: e.x, y: e.y };
-      e.leaveFromRest = last.x > d.x + 40;
-      e.path = (e.visited.length && !e.seated ? trail : e.path.concat(exitRoute(d, s, e.leaveFromRest, last.x))).concat(out);
+      e.leaveFromRest = isRestSide(d, last);
+      e.path = e.visited.length && !e.seated ? trail : e.path.concat(exitRoute(d, last));
       e.resume = { ...before, total: e.path.slice() };
       if (e.x === -100) { emps.delete(e.id); deskOf.delete(e.id); }
     }
@@ -67,7 +64,7 @@ function applySessions(list) {
 }
 
 // The session came back while its employee was still walking out (auto clock-out turned off, a clocked-out session working again,
-// or one poll that missed the session). The employee walks back along the way they came, which keeps to the aisles,
+// or one poll that missed the session). The employee walks back along the way they came, which keeps to the paths,
 // and then carries on with what they were doing before (see the 'return' phase in step).
 function comeBack(e) {
   e.leaving = false;
@@ -102,8 +99,8 @@ function step(e, dt, nowMs) {
   if (e.leaving) return;
   if (!e.walking) {
     const d = deskPos(e.desk), st = e.data.status;
-    if (st === 'idle' && e.phase === 'seated') { e.phase = 'rest'; e.path = restRoute(d); }
-    else if (st !== 'idle' && e.phase === 'rest') { e.phase = 'seated'; e.path = restRoute(d).reverse().slice(1).concat([seatPos(d)]); }
+    if (st === 'idle' && e.phase === 'seated') { e.phase = 'rest'; e.path = routeTo(d, e, 'rest'); }
+    else if (st !== 'idle' && e.phase === 'rest') { e.phase = 'seated'; e.path = routeTo(d, e, 'seat'); }
   }
   e.mugOnDesk = e.data.status === 'idle';
   if (e.surprise > 0) e.surprise -= dt;
@@ -337,7 +334,7 @@ function resize() {
   if (cv.width !== L.W || cv.height !== L.H) { cv.width = L.W; cv.height = L.H; lastSig = ''; }
   const dw = Math.round(cw * devicePixelRatio), dh = Math.round(ch * devicePixelRatio);
   if (tcv.width !== dw || tcv.height !== dh) { tcv.width = dw; tcv.height = dh; tcv.style.width = cw + 'px'; tcv.style.height = ch + 'px'; }
-  const sig = `${L.leftCols}|${L.desks}|${L.zoom}|${L.offX}|${L.gx}|${L.rowPitch}`;
+  const sig = `${L.leftCols}|${L.desks}|${L.zoom}|${L.offX}|${L.gx}|${L.rowPitch}|${L.aisleX}`;
   if (sig !== layoutSig) {
     layoutSig = sig;
     // When the layout changes, the coordinates of paths in progress become stale, so walking employees jump to their destination and leaving employees get a new path from their starting point to the door. Walking on stale coordinates would cut diagonally.
@@ -345,9 +342,9 @@ function resize() {
       if (e.x === -100) continue;
       if (e.leaving) {
         // A leaving employee does not vanish: plan a new path to the door from the start point (seat or recliner) of the new layout.
-        const d = deskPos(e.desk), s = seatPos(d), p = e.leaveFromRest ? restPos(d) : s;
+        const d = deskPos(e.desk), p = e.leaveFromRest ? restPos(d) : seatPos(d);
         e.x = p.x; e.y = p.y;
-        e.path = exitRoute(d, s, e.leaveFromRest, p.x).concat([{ x: L.aisleX, y: L.corrY }, { x: L.doorX, y: L.corrY }, doorPos()]);
+        e.path = exitRoute(d, p);
         // If the session comes back, the way back now starts from that seat or recliner. The old trail has stale coordinates.
         e.resume = { phase: e.leaveFromRest ? 'rest' : 'seated', path: [], x: p.x, y: p.y, total: e.path.slice() };
         e.seated = true; e.visited = [];
