@@ -18,7 +18,29 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
 
+  # macOS runners can take many minutes to start, so the Swift job only runs when a file it checks has changed.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.diff.outputs.swift }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          # A pull request is checked out as a merge commit, whose first parent is the base branch.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          files=$(git diff --name-only "$BASE" HEAD -- app/main.swift app/Info.plist .github/workflows/test.yml)
+          echo "Changed: ${files:-none}"
+          if [ -n "$files" ]; then swift=true; else swift=false; fi
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+
+  # A skipped job counts as passed for the required check. If the changes job fails, this one still runs.
   swift:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.swift == 'true') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
