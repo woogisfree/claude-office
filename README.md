@@ -63,10 +63,14 @@ The app is built with `swiftc` and signed ad hoc, with no Xcode project. No sign
 | Status | Employee behavior |
 |---|---|
 | Working | Sits at the desk and types, alternating hands. The monitor shows code. |
-| Caffeine rush | Weighted token rate above 120k per minute (see [Token counts](#token-counts)): wide eyes, shaking, and papers bursting off the stack. |
-| Waiting for approval | Raises a hand and shows a speech bubble. The monitor turns blue. |
+| Reading or searching | Holds up a book and looks down at it (Read, Grep, Glob, and web lookups). |
+| Thinking | Looks up with a hand on the chin. |
+| Caffeine rush | Weighted token rate above 120k per minute (see [Token counts](#token-counts)): an open mouth, shaking, and papers bursting off the stack. |
+| Waiting for approval | Waves a raised hand and shows a speech bubble. The monitor turns blue. |
 | Idle | Walks along the aisles to the recliner. A small logo bounces on the monitor. |
 | Finished | Walks to the door and goes home. |
+
+Every session gets its own look from its ID: 8 hairstyles, 5 outfits, and a few hats and accessories. The same session always looks the same.
 
 Employees only walk along the aisles and side paths, never through desks.
 
